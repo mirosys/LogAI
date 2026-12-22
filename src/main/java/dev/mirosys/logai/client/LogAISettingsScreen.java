@@ -182,8 +182,9 @@ public class LogAISettingsScreen extends Screen {
 		super.extractRenderState(graphics);
 
 		int centerX = this.width / 2;
+		// Never above the top edge: the tightest layout starts its rows very high up.
 		graphics.centeredText(this.font, this.title, centerX,
-				this.layout.top() - 34, 0xFFFFFFFF);
+				Math.max(4, this.layout.top() - 34), 0xFFFFFFFF);
 
 		if (this.layout.warning()) {
 			graphics.centeredText(this.font,

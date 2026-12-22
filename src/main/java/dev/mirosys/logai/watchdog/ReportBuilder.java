@@ -27,7 +27,11 @@ public final class ReportBuilder {
 	 */
 	private static final int LAUNCHER_LINES = 150;
 
-	/** Launcher logs print the whole java command line, access token and all. */
+	/**
+	 * Launcher logs and hs_err files print the whole java command line, access token and
+	 * all. Every file that goes into the report runs through this first - the report is
+	 * written to be handed to someone else.
+	 */
 	private static final List<String> SECRET_OPTIONS =
 			List.of("--accesstoken", "--session", "--xuid", "--uuid", "--clientid");
 	private static final Pattern SECRET_ARG = Pattern.compile(
@@ -245,20 +249,16 @@ public final class ReportBuilder {
 		List<String> lines = readLines(logFile);
 
 		if (lines.size() <= HEAD_LINES + TAIL_LINES) {
-			lines.forEach(line -> out.append(line).append('\n'));
+			appendLines(out, lines, 0, lines.size());
 			return;
 		}
 
-		for (int i = 0; i < HEAD_LINES; i++) {
-			out.append(lines.get(i)).append('\n');
-		}
+		appendLines(out, lines, 0, HEAD_LINES);
 
 		out.append("\n[... LogAI removed ").append(lines.size() - HEAD_LINES - TAIL_LINES)
 				.append(" lines from the middle of the log to keep this file readable ...]\n\n");
 
-		for (int i = lines.size() - TAIL_LINES; i < lines.size(); i++) {
-			out.append(lines.get(i)).append('\n');
-		}
+		appendLines(out, lines, lines.size() - TAIL_LINES, lines.size());
 	}
 
 	/**
@@ -299,10 +299,7 @@ public final class ReportBuilder {
 		appendTail(out, file, LAUNCHER_LINES);
 	}
 
-	/**
-	 * The tail of the launcher log, with the access token taken out. Launchers print the
-	 * full java command line, and this file is meant to be handed to someone else.
-	 */
+	/** The tail of a file, the longer head of it left out. */
 	private static void appendTail(StringBuilder out, Path file, int maxLines) {
 		List<String> lines = readLines(file);
 		int from = Math.max(0, lines.size() - maxLines);
@@ -311,10 +308,33 @@ public final class ReportBuilder {
 			out.append("[... ").append(from).append(" earlier lines omitted ...]\n");
 		}
 
-		// Launchers that list one argument per line put the value below its option.
+		appendLines(out, lines, from, lines.size());
+	}
+
+	/** The head of a file; the rest of an hs_err file is a memory dump. */
+	private static void appendLimited(StringBuilder out, Path file, int maxLines) {
+		List<String> lines = readLines(file);
+		int limit = Math.min(lines.size(), maxLines);
+
+		appendLines(out, lines, 0, limit);
+
+		if (lines.size() > limit) {
+			out.append("[... ").append(lines.size() - limit).append(" further lines omitted ...]\n");
+		}
+	}
+
+	/**
+	 * Writes the lines out with anything secret blanked out.
+	 *
+	 * <p>Both the launcher log and an hs_err file carry the java command line, and that
+	 * line holds the Minecraft access token: a live key to the account, right next to the
+	 * crash the user is about to paste into a chat. Launchers that print one argument per
+	 * line put the value below its option, so the state has to carry over between lines.
+	 */
+	private static void appendLines(StringBuilder out, List<String> lines, int from, int to) {
 		boolean hideNext = false;
 
-		for (int i = from; i < lines.size(); i++) {
+		for (int i = from; i < to; i++) {
 			String line = lines.get(i);
 			String stripped = line.strip();
 
@@ -333,19 +353,6 @@ public final class ReportBuilder {
 	/** Keeps a list marker like "- " so the line still reads as part of the list. */
 	private static String hideValue(String stripped) {
 		return stripped.startsWith("- ") ? "- <hidden by LogAI>" : "<hidden by LogAI>";
-	}
-
-	private static void appendLimited(StringBuilder out, Path file, int maxLines) {
-		List<String> lines = readLines(file);
-		int limit = Math.min(lines.size(), maxLines);
-
-		for (int i = 0; i < limit; i++) {
-			out.append(lines.get(i)).append('\n');
-		}
-
-		if (lines.size() > limit) {
-			out.append("[... ").append(lines.size() - limit).append(" further lines omitted ...]\n");
-		}
 	}
 
 	private static List<String> readLines(Path file) {

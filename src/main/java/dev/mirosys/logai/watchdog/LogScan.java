@@ -83,6 +83,13 @@ public record LogScan(
 	private static final Pattern STACK_FRAME = Pattern.compile("^\\s+at [\\w$.<>/]+\\(");
 	/** Minecraft's own "Connecting to <host>, <port>", not any mod saying "connecting to". */
 	private static final Pattern JOINING_SERVER = Pattern.compile("Connecting to \\S+, \\d+");
+	/** Minecraft's own line on joining a world, not a mod loading something of its own. */
+	private static final Pattern ADVANCEMENTS = Pattern.compile("Loaded \\d+ advancements");
+	/** An ordinary log line. A crash report's own lines carry no timestamp. */
+	private static final Pattern TIMESTAMPED = Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]");
+	/** Where a session begins, so an appended log is only read from its last one. */
+	private static final List<String> SESSION_START = List.of(
+			"Loading Minecraft ", "Setting user: ");
 
 	/** Lines worth lifting to the top of the report. */
 	private static final List<String> HIGHLIGHTS = List.of(
@@ -155,9 +162,26 @@ public record LogScan(
 			String name = String.valueOf(file.getFileName());
 			insideCrashReport = false;
 
-			for (String line : lines) {
-				scan(line, name);
+			for (int i = lastSessionStart(lines); i < lines.size(); i++) {
+				scan(lines.get(i), name);
 			}
+		}
+
+		/**
+		 * Where this game's own output begins. Most launchers start their log afresh
+		 * every time, but one that appends would otherwise hand us the crash report of a
+		 * session that ended hours ago - and that one would be blamed for this one.
+		 */
+		private static int lastSessionStart(List<String> lines) {
+			for (int i = lines.size() - 1; i > 0; i--) {
+				String line = lines.get(i);
+
+				if (SESSION_START.stream().anyMatch(line::contains)) {
+					return i;
+				}
+			}
+
+			return 0;
 		}
 
 		private void scan(String line, String fileName) {
@@ -165,6 +189,10 @@ public record LogScan(
 
 			if (line.contains(CRASH_REPORT_HEADER)) {
 				insideCrashReport = true;
+			} else if (insideCrashReport && TIMESTAMPED.matcher(stripped).find()) {
+				// Normal logging has resumed, so the report is over. Without this every
+				// later line would count as part of the failure.
+				insideCrashReport = false;
 			}
 
 			if (!crashReport && CRASH_MARKERS.stream().anyMatch(line::contains)) {
@@ -298,7 +326,7 @@ public record LogScan(
 		private static GamePhase phaseOf(String line) {
 			if (line.contains("Starting integrated minecraft server")
 					|| line.contains("Preparing spawn area")
-					|| (line.contains("Loaded ") && line.contains(" advancements"))
+					|| ADVANCEMENTS.matcher(line).find()
 					|| JOINING_SERVER.matcher(line).find()) {
 				return GamePhase.IN_WORLD;
 			}
