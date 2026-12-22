@@ -74,6 +74,12 @@ tasks.register('copyToMods', Copy) {
 			def ours = existing.name.startsWith("${project.base.archivesName.get()}-")
 					&& existing.name.endsWith('.jar')
 
+			// Launchers sometimes leave their copy read-only, which blocks both the
+			// delete below and plain overwriting.
+			if (ours && !existing.canWrite()) {
+				existing.setWritable(true)
+			}
+
 			if (ours && existing.name != jarName()) {
 				if (existing.delete()) {
 					logger.lifecycle("LogAI: removed stale ${existing.name}")

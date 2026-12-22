@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -20,6 +21,19 @@ public final class ReportBuilder {
 	private static final int TAIL_LINES = 1800;
 	/** Only the head of an hs_err file is interesting; the rest is a memory dump. */
 	private static final int HS_ERR_LINES = 220;
+	/**
+	 * Tail of the launcher's own log. Some failures never reach latest.log at all - they
+	 * go to the launcher's console instead - so the end of that file is worth having.
+	 */
+	private static final int LAUNCHER_LINES = 150;
+
+	/** Launcher logs print the whole java command line, access token and all. */
+	private static final List<String> SECRET_OPTIONS =
+			List.of("--accesstoken", "--session", "--xuid", "--uuid", "--clientid");
+	private static final Pattern SECRET_ARG = Pattern.compile(
+			"(?i)(--(?:accessToken|session|xuid|uuid|clientId)[=:\\s\"']+)\\S+");
+	/** A JSON web token, which is what a Minecraft access token looks like. */
+	private static final Pattern TOKEN = Pattern.compile("eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_.-]{8,}");
 
 	public static final DateTimeFormatter FILE_STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 	public static final DateTimeFormatter HUMAN_STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -33,8 +47,10 @@ public final class ReportBuilder {
 		StringBuilder out = new StringBuilder(64 * 1024);
 
 		appendPrompt(out, evidence);
+		appendFindings(out, evidence);
 		appendContext(out, session, evidence, crashedAt);
 		appendLog(out, session.logFile);
+		appendLauncherLog(out, session);
 
 		if (evidence.nativeCrashFile() != null) {
 			out.append("\n\n===== NATIVE JVM CRASH FILE (")
@@ -84,8 +100,45 @@ public final class ReportBuilder {
 			return;
 		}
 
-		out.append("My Minecraft session just crashed. Analyse this log file, tell me exactly what ")
-				.append("caused it and what I need to do to fix it.\n\n");
+		out.append(evidence.scan().phase() == LogScan.GamePhase.STARTING
+						? "My Minecraft crashed while it was still starting up. "
+						: "My Minecraft session just crashed. ")
+				.append("Analyse this log file, tell me exactly what caused it and what I need to ")
+				.append("do to fix it.\n\n");
+	}
+
+	/**
+	 * The headline. The culprit's name is usually sitting a few hundred lines deep in the
+	 * log, so it goes to the top where neither the AI nor the user can miss it.
+	 */
+	private static void appendFindings(StringBuilder out, CrashEvidence evidence) {
+		if (evidence.deliberateTest()) {
+			return;
+		}
+
+		LogScan scan = evidence.scan();
+
+		if (scan.culprits().isEmpty() && scan.highlights().isEmpty()) {
+			return;
+		}
+
+		out.append("What LogAI found in the log:\n");
+
+		if (!scan.culprits().isEmpty()) {
+			out.append("- Most likely culprit: ").append(String.join(", ", scan.culprits()))
+					.append('\n');
+		}
+
+		if (!scan.highlights().isEmpty()) {
+			out.append("- The lines it picked those out of (the full log is below, these are ")
+					.append("quoted, not interpreted):\n");
+
+			for (String line : scan.highlights()) {
+				out.append("    ").append(line).append('\n');
+			}
+		}
+
+		out.append('\n');
 	}
 
 	/** The section that keeps the AI from guessing how the game died. */
@@ -98,12 +151,15 @@ public final class ReportBuilder {
 				.append("- Crash detected at: ").append(HUMAN_STAMP.format(crashedAt)).append('\n')
 				.append("- Collected by LogAI ").append(session.modVersion).append('\n');
 
+		LogScan scan = evidence.scan();
+
 		out.append("\nWhat LogAI observed (it watches the game from a separate process, so this is ")
 				.append("first-hand, not guessed from the log):\n")
 				.append("- How the game ended: ")
-				.append(describe(evidence.shutdownKind(), evidence.crashSignatureInLog()))
-				.append("- Crash report text inside the log: ")
-				.append(evidence.crashSignatureInLog() ? "yes, see below.\n" : "none.\n")
+				.append(describe(evidence.shutdownKind(), scan))
+				.append("- How far the game got: ").append(scan.phase().description())
+				.append(" when the log ends.\n")
+				.append("- In the log itself: ").append(describeLog(scan))
 				.append("- Native JVM crash file (hs_err_pid*.log) from this session: ")
 				.append(evidence.nativeCrashFile() != null
 						? evidence.nativeCrashFile().getFileName() + ", appended at the end.\n"
@@ -116,27 +172,45 @@ public final class ReportBuilder {
 					.append(" seconds before the process disappeared.\n");
 		}
 
-		// After a normal quit, "nothing found" is the expected outcome, not a lead.
-		boolean noTrace = !evidence.crashSignatureInLog() && evidence.nativeCrashFile() == null;
-
-		if (noTrace && !evidence.deliberateTest() && evidence.shutdownKind() != ShutdownKind.QUIT) {
-			out.append("\nSo there is no exception and no crash report anywhere. Do not look for a ")
-					.append("stack trace, there is none - look at what the game was doing in the last ")
+		// Only say "there is nothing" when there really is nothing. A missing crash report
+		// is not the same as a clean log, and guessing at drivers or memory on top of an
+		// error that is sitting right there in the log sends the AI the wrong way.
+		if (evidence.nothingFound() && !evidence.deliberateTest()
+				&& evidence.shutdownKind() != ShutdownKind.QUIT) {
+			out.append("\nSo the log holds no exception, no stack trace and no error line at all. ")
+					.append("Do not go looking for one - look at what the game was doing in the last ")
 					.append(evidence.shutdownKind().isForceClose()
 							? "log lines before I closed the window.\n"
-							: "log lines instead, and treat this as a freeze, an out-of-memory kill, "
-									+ "a graphics driver fault or a manual kill.\n");
+							: "log lines instead. With nothing in the log, a freeze, an "
+									+ "out-of-memory kill, a graphics driver fault or a manual kill "
+									+ "are the possibilities worth weighing - as possibilities, not "
+									+ "as a conclusion.\n");
 		}
 
 		out.append('\n');
 	}
 
-	private static String describe(ShutdownKind kind, boolean crashInLog) {
+	/** The three outcomes that actually differ, kept apart. */
+	private static String describeLog(LogScan scan) {
+		if (scan.crashReport()) {
+			return "a crash report, see below.\n";
+		}
+
+		if (scan.errors()) {
+			return "no crash report, but there are errors in it - stack traces, failed mixins or "
+					+ "ERROR lines. Minecraft does not always write a crash report for those. They "
+					+ "are below and are the first thing to read.\n";
+		}
+
+		return "no crash report, no stack trace and no error lines.\n";
+	}
+
+	private static String describe(ShutdownKind kind, LogScan scan) {
 		String forceCloseTail = " Minecraft then shut down normally, so the log ends tidily - that "
 				+ "tidy ending is NOT evidence that everything was fine.\n";
 
 		return switch (kind) {
-			case QUIT -> crashInLog
+			case QUIT -> scan.crashReport()
 					? "through Minecraft's own quit button, but the log shows a crash anyway.\n"
 					: "through Minecraft's own quit button - an ordinary, deliberate exit. Nothing "
 							+ "went wrong here; this report exists because I asked for one on every "
@@ -146,8 +220,10 @@ public final class ReportBuilder {
 			case WINDOW_CLOSE -> "the window was closed from outside the game - the window's close "
 					+ "button, the task manager, or something similar. Those all look identical to "
 					+ "a program, so LogAI cannot narrow it down further." + forceCloseTail;
-			case CRASH -> "the process disappeared WITHOUT going through Minecraft's shutdown at "
-					+ "all - it was killed or died outright.\n";
+			case CRASH -> "the process disappeared without going through Minecraft's own shutdown. "
+					+ "That covers a crash, a freeze that was killed, and an outright kill alike - "
+					+ "and a game that dies while still loading never reaches that shutdown code "
+					+ "either, so its absence on its own says nothing about which of those it was.\n";
 		};
 	}
 
@@ -176,6 +252,71 @@ public final class ReportBuilder {
 		for (int i = lines.size() - TAIL_LINES; i < lines.size(); i++) {
 			out.append(lines.get(i)).append('\n');
 		}
+	}
+
+	/**
+	 * Anything the JVM wrote before Fabric's logger was up - and anything the launcher
+	 * added afterwards - only exists here. Modrinth and the vanilla launcher put the file
+	 * next to latest.log; where it is missing, this section is simply left out.
+	 */
+	private static void appendLauncherLog(StringBuilder out, WatchSession session) {
+		Path dir = session.logFile.getParent();
+
+		if (dir == null) {
+			return;
+		}
+
+		for (String name : List.of("launcher_log.txt", "launcher.log")) {
+			Path file = dir.resolve(name);
+
+			// An old file from an earlier session would only mislead.
+			if (!Files.isReadable(file) || lastModified(file) < session.startedAt) {
+				continue;
+			}
+
+			out.append("\n\n===== LAUNCHER LOG, LAST ").append(LAUNCHER_LINES).append(" LINES (")
+					.append(name).append(") =====\n")
+					.append("[The launcher's own output. Errors that happen before or outside ")
+					.append("Minecraft's logger end up here and nowhere else.]\n");
+			appendTail(out, file, LAUNCHER_LINES);
+			return;
+		}
+	}
+
+	/**
+	 * The tail of the launcher log, with the access token taken out. Launchers print the
+	 * full java command line, and this file is meant to be handed to someone else.
+	 */
+	private static void appendTail(StringBuilder out, Path file, int maxLines) {
+		List<String> lines = readLines(file);
+		int from = Math.max(0, lines.size() - maxLines);
+
+		if (from > 0) {
+			out.append("[... ").append(from).append(" earlier lines omitted ...]\n");
+		}
+
+		// Launchers that list one argument per line put the value below its option.
+		boolean hideNext = false;
+
+		for (int i = from; i < lines.size(); i++) {
+			String line = lines.get(i);
+			String stripped = line.strip();
+
+			if (hideNext && !stripped.isEmpty()) {
+				line = line.substring(0, line.indexOf(stripped)) + hideValue(stripped);
+			}
+
+			hideNext = SECRET_OPTIONS.stream().anyMatch(stripped.toLowerCase()::endsWith);
+			line = SECRET_ARG.matcher(line).replaceAll("$1<hidden by LogAI>");
+			line = TOKEN.matcher(line).replaceAll("<hidden by LogAI>");
+
+			out.append(line).append('\n');
+		}
+	}
+
+	/** Keeps a list marker like "- " so the line still reads as part of the list. */
+	private static String hideValue(String stripped) {
+		return stripped.startsWith("- ") ? "- <hidden by LogAI>" : "<hidden by LogAI>";
 	}
 
 	private static void appendLimited(StringBuilder out, Path file, int maxLines) {

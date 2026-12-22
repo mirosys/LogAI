@@ -13,21 +13,34 @@ import java.nio.file.Path;
  */
 public record CrashEvidence(
 		ShutdownKind shutdownKind,
-		boolean crashSignatureInLog,
+		LogScan scan,
 		Path nativeCrashFile,
 		long lastLogWriteMillis,
 		long processEndMillis,
 		boolean deliberateTest) {
 
 	public static CrashEvidence collect(WatchSession session, ShutdownKind shutdownKind,
-			boolean deliberateTest, long processEndMillis) {
+			boolean deliberateTest, long processEndMillis, LogScan scan) {
 		return new CrashEvidence(
 				shutdownKind,
-				CrashSignature.presentIn(session.logFile),
+				scan,
 				ReportBuilder.findRecentHsErr(session),
 				lastModified(session.logFile),
 				processEndMillis,
 				deliberateTest);
+	}
+
+	/** True when the log itself names a crash, not just the marker file. */
+	public boolean crashSignatureInLog() {
+		return scan.crashReport();
+	}
+
+	/**
+	 * True when nothing at all was found: no crash report, no stack trace, no error line
+	 * and no native crash file. Only then is a freeze or a driver fault worth raising.
+	 */
+	public boolean nothingFound() {
+		return !scan.anythingFound() && nativeCrashFile == null;
 	}
 
 	/** Seconds between the last log write and the process disappearing, or -1 if unknown. */

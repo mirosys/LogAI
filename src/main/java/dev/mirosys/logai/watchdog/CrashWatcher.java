@@ -51,10 +51,13 @@ public final class CrashWatcher {
 			// mod rewrites the session file on every save, so re-read it now.
 			session = reread(sessionFile, session);
 
-			ShutdownKind kind = effectiveKind(session);
+			// Read the log once and hand the result around: the kind of shutdown and the
+			// report both depend on what is in there.
+			LogScan scan = LogScan.of(session.logFile);
+			ShutdownKind kind = effectiveKind(session, scan);
 
 			if (wantsReport(session, kind)) {
-				handleCrash(session, kind, processEndMillis);
+				handleCrash(session, kind, processEndMillis, scan);
 			}
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
@@ -94,7 +97,7 @@ public final class CrashWatcher {
 	 * No marker means the process never got to write one. And if the log contains a crash
 	 * report, that outranks a marker claiming everything was voluntary.
 	 */
-	private static ShutdownKind effectiveKind(WatchSession session) {
+	private static ShutdownKind effectiveKind(WatchSession session, LogScan scan) {
 		ShutdownKind kind = ShutdownKind.CRASH;
 
 		if (Files.exists(session.markerFile)) {
@@ -105,7 +108,7 @@ public final class CrashWatcher {
 			}
 		}
 
-		if (kind == ShutdownKind.QUIT && CrashSignature.presentIn(session.logFile)) {
+		if (kind == ShutdownKind.QUIT && scan.crashReport()) {
 			return ShutdownKind.CRASH;
 		}
 
@@ -121,12 +124,13 @@ public final class CrashWatcher {
 		};
 	}
 
-	private static void handleCrash(WatchSession session, ShutdownKind kind, long processEndMillis)
-			throws IOException {
+	private static void handleCrash(WatchSession session, ShutdownKind kind, long processEndMillis,
+			LogScan scan) throws IOException {
 		LocalDateTime crashedAt = LocalDateTime.now();
 
 		boolean deliberateTest = Files.exists(session.testMarkerFile);
-		CrashEvidence evidence = CrashEvidence.collect(session, kind, deliberateTest, processEndMillis);
+		CrashEvidence evidence = CrashEvidence.collect(session, kind, deliberateTest, processEndMillis,
+				scan);
 		Path report = ReportBuilder.build(session, evidence, crashedAt);
 
 		boolean copiedAsFile = ClipboardHelper.copyAsFile(report);

@@ -49,11 +49,22 @@ contains crash report text anyway, the log wins.
 
 ### The report
 
-LogAI writes `logai/reports/LogAI-crash-<timestamp>.txt`: an English prompt, then what the
-watcher observed first-hand - orderly shutdown or not, whether the log holds a crash report,
-whether the JVM left an `hs_err_pid` file this session, and how long the log had been silent
-before the process died. Then the log itself, trimmed to the first 300 and last 1800 lines so
-the middle of a huge modpack log does not drown the interesting parts.
+LogAI writes `logai/reports/LogAI-crash-<timestamp>.txt`. It opens with an English prompt and,
+where the log names one, the mod that most likely broke - quoted from the lines it was read
+from, because that name is usually sitting hundreds of lines deep.
+
+Then what the watcher observed first-hand: orderly shutdown or not, how far the game got
+(still starting, running, in a world), and what is actually in the log - a crash report,
+errors without a crash report, or genuinely nothing. Those three are kept apart on purpose:
+a missing crash report is not the same as a clean log, and only an empty log makes a freeze,
+a driver fault or an out-of-memory kill worth raising at all. It also notes whether the JVM
+left an `hs_err_pid` file this session and how long the log had been silent before the
+process died.
+
+Then the log itself, trimmed to the first 300 and last 1800 lines so the middle of a huge
+modpack log does not drown the interesting parts - and, where the launcher keeps its own log
+next to `latest.log`, its last 150 lines too, since some failures never reach Minecraft's
+logger at all. Any access token in those lines is blanked out before the file is written.
 
 Without that, a log that simply stops looks identical whether the game froze, ran out of
 memory, or was closed on purpose - and the AI has to guess.
