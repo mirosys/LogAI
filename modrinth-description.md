@@ -93,6 +93,6 @@ browser - LogAI never handles your account.
 
 ## Requirements
 
-- Minecraft 26.2, Fabric
+- Minecraft 26.4.1, Fabric
 - Fabric API
 - Mod Menu (optional, but it is the way into the settings)

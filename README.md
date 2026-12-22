@@ -23,7 +23,7 @@ account you already have, in your own browser.
 
 ## Building
 
-Needs a JDK 25: Minecraft 26.2 requires it, and Fabric Loom needs Gradle itself to run on it.
+Needs a JDK 25: Minecraft 26.4.1 requires it, and Fabric Loom needs Gradle itself to run on it.
 Point `JAVA_HOME` at one, or set `org.gradle.java.home` in your own `~/.gradle/gradle.properties`.
 
 ```

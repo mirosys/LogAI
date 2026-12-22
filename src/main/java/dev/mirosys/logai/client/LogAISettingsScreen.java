@@ -127,8 +127,8 @@ public class LogAISettingsScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		super.extractRenderState(graphics);
 
 		int centerX = this.width / 2;
 		graphics.centeredText(this.font, this.title, centerX, 26, 0xFFFFFFFF);

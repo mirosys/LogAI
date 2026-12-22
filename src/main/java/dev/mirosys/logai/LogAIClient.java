@@ -11,8 +11,6 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
-import org.lwjgl.glfw.GLFW;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 
@@ -31,6 +29,9 @@ public final class LogAIClient implements ClientModInitializer {
 	 * and the end of shutdown, a big modpack easily takes a second or two.
 	 */
 	private static final long ALT_F4_MEMORY_MILLIS = 4000L;
+
+	/** What InputConstants returns for a key name it does not know. */
+	private static final int UNKNOWN_KEY = InputConstants.UNKNOWN.getValue();
 
 	private static long altF4SeenAt;
 	/** Keeps the setup from reappearing right after it was closed. */
@@ -103,18 +104,38 @@ public final class LogAIClient implements ClientModInitializer {
 	 * honest.
 	 */
 	private static void registerAltF4Watch() {
+		int f4 = keyCode("key.keyboard.f4");
+		int leftAlt = keyCode("key.keyboard.left.alt");
+		int rightAlt = keyCode("key.keyboard.right.alt");
+
+		if (f4 == UNKNOWN_KEY || (leftAlt == UNKNOWN_KEY && rightAlt == UNKNOWN_KEY)) {
+			// Without the keys there is nothing to watch. A force-close then simply stays
+			// in the general case, which is honest rather than wrong.
+			LogAI.LOGGER.warn("Could not resolve the Alt+F4 keys, so it will be reported as a "
+					+ "plain window close");
+			return;
+		}
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (client.getWindow() == null) {
-				return;
-			}
+			boolean alt = isDown(leftAlt) || isDown(rightAlt);
 
-			boolean alt = InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_LEFT_ALT)
-					|| InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_RIGHT_ALT);
-
-			if (alt && InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_F4)) {
+			if (alt && InputConstants.isKeyDown(f4)) {
 				altF4SeenAt = System.currentTimeMillis();
 			}
 		});
+	}
+
+	private static boolean isDown(int keyCode) {
+		return keyCode != UNKNOWN_KEY && InputConstants.isKeyDown(keyCode);
+	}
+
+	/** Minecraft no longer exposes GLFW's constants, but it still knows the key names. */
+	private static int keyCode(String name) {
+		try {
+			return InputConstants.getKey(name).getValue();
+		} catch (RuntimeException e) {
+			return UNKNOWN_KEY;
+		}
 	}
 
 	/**
