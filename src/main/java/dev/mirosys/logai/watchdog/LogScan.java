@@ -12,17 +12,25 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * One pass over the log, so the report can say what is in there instead of guessing.
+ * One pass over the logs, so the report can say what is in them instead of guessing.
  *
  * <p>The marker file says how the process ended; this says what the game wrote before it
  * did. Three outcomes matter, and they are not the same thing: a real crash report, an
  * error without a crash report, and genuinely nothing. Only the last one justifies
  * talking about freezes, drivers or memory.
+ *
+ * <p>Both logs are read. The crash report often exists only in the launcher's own log,
+ * because the game was already past its own logger when it died.
  */
 public record LogScan(
 		boolean crashReport,
+		/** Which file the crash report was found in, or null if there is none. */
+		String crashReportSource,
 		boolean errors,
-		List<String> culprits,
+		/** The best guess at what broke, or null if the logs do not name anything. */
+		String culprit,
+		/** Other mods that turned up in error lines, without the culprit. */
+		List<String> otherMods,
 		List<String> highlights,
 		GamePhase phase) {
 
@@ -46,9 +54,11 @@ public record LogScan(
 		}
 	}
 
-	/** Lines that name a crash report. Finding one of these settles it. */
+	private static final String CRASH_REPORT_HEADER = "---- Minecraft Crash Report ----";
+
+	/** Lines that name a crash. Finding one of these settles it. */
 	private static final List<String> CRASH_MARKERS = List.of(
-			"---- Minecraft Crash Report ----",
+			CRASH_REPORT_HEADER,
 			"A fatal error has been detected by the Java Runtime Environment",
 			"Minecraft has crashed!",
 			"Failed to start Minecraft",
@@ -56,61 +66,127 @@ public record LogScan(
 			"Exception caught in server tick loop",
 			"Unreported exception thrown!");
 
-	/** Patterns whose first group is the mod that broke. */
-	private static final List<Pattern> CULPRITS = List.of(
-			Pattern.compile("Mixin apply for mod ([\\w.+-]+) failed"),
-			Pattern.compile("Mixin prepare failed for mod ([\\w.+-]+)"),
-			Pattern.compile("due to errors, provided by '([^']+)'"),
-			Pattern.compile("Error loading mod '?([\\w.+-]+)'?"),
-			Pattern.compile("from mod ([\\w.+-]+) failed"));
+	/**
+	 * Who to blame, in order of how much the line is worth.
+	 *
+	 * <p>The deepest {@code Caused by:} is the best answer there is: it is the bottom of
+	 * the stack, past every mod that only passed the failure on. A mixin that failed to
+	 * apply comes next. {@code provided by '...'} is last on purpose - it names the mod
+	 * whose entrypoint was running, which is usually the victim, not the cause.
+	 */
+	private static final Pattern FROM_MOD = Pattern.compile("from mod ([\\w.+-]+)");
+	private static final Pattern MIXIN_APPLY =
+			Pattern.compile("Mixin apply for mod ([\\w.+-]+) failed");
+	private static final Pattern PROVIDED_BY = Pattern.compile("provided by '([^']+)'");
 
-	/** Lines worth lifting to the top of the report even without a mod id in them. */
+	/** A stack frame, i.e. the indented "at package.Class.method(File.java:12)" lines. */
+	private static final Pattern STACK_FRAME = Pattern.compile("^\\s+at [\\w$.<>/]+\\(");
+	/** Minecraft's own "Connecting to <host>, <port>", not any mod saying "connecting to". */
+	private static final Pattern JOINING_SERVER = Pattern.compile("Connecting to \\S+, \\d+");
+
+	/** Lines worth lifting to the top of the report. */
 	private static final List<String> HIGHLIGHTS = List.of(
 			"Mixin apply for mod",
 			"Mixin prepare failed",
 			"Mixin transformation of",
 			"Could not execute entrypoint stage",
 			"Incompatible mod set",
-			"Mod resolution encountered an incompatible mod set",
 			"requires any version of",
 			"Exception in thread",
 			"Caused by:");
 
-	/** A stack frame, i.e. the indented "at package.Class.method(File.java:12)" lines. */
-	private static final Pattern STACK_FRAME = Pattern.compile("^\\s+at [\\w$.<>/]+\\(");
+	/** Mod ids that only ever carry the message, never cause it. */
+	private static final Set<String> NEVER_THE_CULPRIT = Set.of("minecraft", "fabricloader", "java");
 
 	/** Keep the report readable: a handful of lines is a lead, fifty is another log. */
 	private static final int MAX_HIGHLIGHTS = 8;
-	private static final int MAX_CULPRITS = 4;
+	private static final int MAX_OTHER_MODS = 5;
 	/** Mixin writes single lines hundreds of characters long; the start says enough. */
 	private static final int MAX_HIGHLIGHT_LENGTH = 320;
 
-	public static LogScan of(Path logFile) {
-		if (!Files.isReadable(logFile)) {
-			return new LogScan(false, false, List.of(), List.of(), GamePhase.STARTING);
-		}
+	public static LogScan of(Path mainLog) {
+		return of(mainLog, null);
+	}
 
-		List<String> lines;
+	public static LogScan of(Path mainLog, Path launcherLog) {
+		Scanner scanner = new Scanner();
+		scanner.read(mainLog);
+		scanner.read(launcherLog);
+		return scanner.result();
+	}
 
-		try {
-			lines = new String(Files.readAllBytes(logFile), StandardCharsets.UTF_8).lines().toList();
-		} catch (IOException | OutOfMemoryError e) {
-			return new LogScan(false, false, List.of(), List.of(), GamePhase.STARTING);
-		}
+	/** True when the logs hold something to read, whether or not it is a crash report. */
+	public boolean anythingFound() {
+		return crashReport || errors;
+	}
 
-		boolean crashReport = false;
-		boolean errors = false;
-		Set<String> culprits = new LinkedHashSet<>();
-		List<String> highlights = new ArrayList<>();
-		GamePhase phase = GamePhase.STARTING;
+	/** Collects the findings across both files; the launcher log is read last. */
+	private static final class Scanner {
+		private boolean crashReport;
+		private String crashReportSource;
+		private boolean errors;
+		private boolean insideCrashReport;
 
-		for (String line : lines) {
-			if (!crashReport && CRASH_MARKERS.stream().anyMatch(line::contains)) {
-				crashReport = true;
+		private String deepestCause;
+		private String failedMixin;
+		private String erroringMod;
+		private String runningEntrypoint;
+		private String crashDescription;
+
+		private final Set<String> mods = new LinkedHashSet<>();
+		private final List<String> highlights = new ArrayList<>();
+		/** The same line turns up in both logs, with a different prefix each time. */
+		private final Set<String> seenMessages = new LinkedHashSet<>();
+		private GamePhase phase = GamePhase.STARTING;
+
+		void read(Path file) {
+			if (file == null || !Files.isReadable(file)) {
+				return;
 			}
 
-			if (!errors && looksLikeError(line)) {
+			List<String> lines;
+
+			try {
+				lines = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).lines().toList();
+			} catch (IOException | OutOfMemoryError e) {
+				return;
+			}
+
+			String name = String.valueOf(file.getFileName());
+			insideCrashReport = false;
+
+			for (String line : lines) {
+				scan(line, name);
+			}
+		}
+
+		private void scan(String line, String fileName) {
+			String stripped = line.strip();
+
+			if (line.contains(CRASH_REPORT_HEADER)) {
+				insideCrashReport = true;
+			}
+
+			if (!crashReport && CRASH_MARKERS.stream().anyMatch(line::contains)) {
+				crashReport = true;
+				crashReportSource = fileName;
+			}
+
+			// Everything inside a crash report is part of the failure, and a "Caused by:"
+			// line carries no log level of its own. Everything else has to say ERROR.
+			boolean cause = stripped.startsWith("Caused by:") || stripped.startsWith("Suppressed:");
+			boolean severe = cause || insideCrashReport || isSevere(line);
+
+			if (severe || STACK_FRAME.matcher(line).find()) {
 				errors = true;
+			}
+
+			if (crashDescription == null && stripped.startsWith("Description: ")) {
+				crashDescription = stripped.substring("Description: ".length()).strip();
+			}
+
+			if (severe) {
+				collectBlame(line, cause);
 			}
 
 			GamePhase reached = phaseOf(line);
@@ -119,69 +195,134 @@ public record LogScan(
 				phase = reached;
 			}
 
-			if (culprits.size() < MAX_CULPRITS) {
-				collectCulprits(line, culprits);
+			// Only severe lines: a mixin that failed at WARN level is a mod misbehaving,
+			// not the reason the game died, and quoting it at the top points the wrong way.
+			if (severe && highlights.size() < MAX_HIGHLIGHTS
+					&& HIGHLIGHTS.stream().anyMatch(line::contains)
+					&& seenMessages.add(message(stripped))) {
+				highlights.add(shorten(stripped));
 			}
-
-			if (highlights.size() < MAX_HIGHLIGHTS && HIGHLIGHTS.stream().anyMatch(line::contains)) {
-				highlights.add(shorten(line.strip()));
-			}
 		}
 
-		return new LogScan(crashReport, errors || crashReport, List.copyOf(culprits),
-				List.copyOf(highlights), phase);
-	}
+		private void collectBlame(String line, boolean cause) {
+			Matcher fromMod = FROM_MOD.matcher(line);
+			Matcher mixin = MIXIN_APPLY.matcher(line);
+			Matcher provided = PROVIDED_BY.matcher(line);
 
-	/** True when the log holds something to read, whether or not it is a crash report. */
-	public boolean anythingFound() {
-		return crashReport || errors;
-	}
+			if (fromMod.find()) {
+				String mod = clean(fromMod.group(1));
 
-	private static String shorten(String line) {
-		return line.length() <= MAX_HIGHLIGHT_LENGTH
-				? line
-				: line.substring(0, MAX_HIGHLIGHT_LENGTH) + " [...]";
-	}
+				if (usable(mod)) {
+					mods.add(mod);
 
-	private static boolean looksLikeError(String line) {
-		return line.contains("/ERROR]")
-				|| line.contains("[ERROR]")
-				|| line.contains("/FATAL]")
-				|| line.contains("Caused by:")
-				|| line.contains("Exception in thread")
-				|| STACK_FRAME.matcher(line).find();
-	}
-
-	private static GamePhase phaseOf(String line) {
-		if (line.contains("Starting integrated minecraft server")
-				|| line.contains("Preparing spawn area")
-				|| line.contains("Connecting to ")
-				|| (line.contains("Loaded ") && line.contains(" advancements"))) {
-			return GamePhase.IN_WORLD;
-		}
-
-		if (line.contains("Sound engine started")
-				|| line.contains("OpenAL initialized")
-				|| line.contains("Narrator library successfully loaded")
-				|| line.contains("Backend library: LWJGL")) {
-			return GamePhase.RUNNING;
-		}
-
-		return null;
-	}
-
-	private static void collectCulprits(String line, Set<String> into) {
-		for (Pattern pattern : CULPRITS) {
-			Matcher matcher = pattern.matcher(line);
-
-			if (matcher.find()) {
-				String mod = matcher.group(1).strip();
-
-				// Fabric's own ids are never the answer; they only carry the message.
-				if (!mod.isEmpty() && !mod.equals("minecraft") && !mod.equals("fabricloader")) {
-					into.add(mod);
+					// The deepest cause wins, so keep overwriting: the last one is it.
+					if (cause) {
+						deepestCause = mod;
+					} else if (erroringMod == null) {
+						erroringMod = mod;
+					}
 				}
 			}
+
+			if (mixin.find()) {
+				String mod = clean(mixin.group(1));
+
+				if (usable(mod)) {
+					mods.add(mod);
+
+					if (failedMixin == null) {
+						failedMixin = mod;
+					}
+				}
+			}
+
+			if (provided.find() && runningEntrypoint == null) {
+				String mod = clean(provided.group(1));
+
+				if (usable(mod)) {
+					runningEntrypoint = mod;
+				}
+			}
+		}
+
+		LogScan result() {
+			String culprit = firstOf(deepestCause, failedMixin, erroringMod, runningEntrypoint);
+			List<String> others = mods.stream()
+					.filter(mod -> !mod.equals(culprit))
+					.limit(MAX_OTHER_MODS)
+					.toList();
+
+			// A crash report says outright what the game was busy with. Where it does,
+			// that beats guessing from which log lines have appeared so far.
+			GamePhase finalPhase = crashDescription != null && crashDescription.contains("Initializing")
+					? GamePhase.STARTING
+					: phase;
+
+			return new LogScan(crashReport, crashReportSource, errors, culprit, others,
+					List.copyOf(highlights), finalPhase);
+		}
+
+		private static String firstOf(String... candidates) {
+			for (String candidate : candidates) {
+				if (candidate != null) {
+					return candidate;
+				}
+			}
+
+			return null;
+		}
+
+		/**
+		 * A mod id as the log leaves it. "from mod blur->@Inject" hands over "blur-",
+		 * because the arrow runs straight into the name.
+		 */
+		private static String clean(String mod) {
+			int end = mod.length();
+
+			while (end > 0 && !Character.isLetterOrDigit(mod.charAt(end - 1))) {
+				end--;
+			}
+
+			return mod.substring(0, end);
+		}
+
+		private static boolean usable(String mod) {
+			return !mod.isBlank() && !NEVER_THE_CULPRIT.contains(mod.toLowerCase());
+		}
+
+		private static boolean isSevere(String line) {
+			return line.contains("/ERROR]") || line.contains("[ERROR]")
+					|| line.contains("/FATAL]") || line.contains("[FATAL]");
+		}
+
+		private static GamePhase phaseOf(String line) {
+			if (line.contains("Starting integrated minecraft server")
+					|| line.contains("Preparing spawn area")
+					|| (line.contains("Loaded ") && line.contains(" advancements"))
+					|| JOINING_SERVER.matcher(line).find()) {
+				return GamePhase.IN_WORLD;
+			}
+
+			if (line.contains("Sound engine started")
+					|| line.contains("OpenAL initialized")
+					|| line.contains("Narrator library successfully loaded")
+					|| line.contains("Backend library: LWJGL")) {
+				return GamePhase.RUNNING;
+			}
+
+			return null;
+		}
+
+		/** The line without its timestamp and logger prefix, for comparing the two logs. */
+		private static String message(String stripped) {
+			int prefix = stripped.lastIndexOf("]: ");
+			return prefix < 0 ? stripped : stripped.substring(prefix + 3);
+		}
+
+		private static String shorten(String line) {
+			return line.length() <= MAX_HIGHLIGHT_LENGTH
+					? line
+					: line.substring(0, MAX_HIGHLIGHT_LENGTH) + " [...]";
 		}
 	}
 }

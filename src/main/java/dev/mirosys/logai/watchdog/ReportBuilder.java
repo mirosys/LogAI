@@ -118,20 +118,27 @@ public final class ReportBuilder {
 
 		LogScan scan = evidence.scan();
 
-		if (scan.culprits().isEmpty() && scan.highlights().isEmpty()) {
+		if (scan.culprit() == null && scan.highlights().isEmpty()) {
 			return;
 		}
 
-		out.append("What LogAI found in the log:\n");
+		out.append("What LogAI found in the logs:\n");
 
-		if (!scan.culprits().isEmpty()) {
-			out.append("- Most likely culprit: ").append(String.join(", ", scan.culprits()))
-					.append('\n');
+		if (scan.culprit() != null) {
+			out.append("- Most likely culprit: ").append(scan.culprit())
+					.append(" - taken from the deepest cause of the failure, not from the first ")
+					.append("error line. Check it against the log rather than taking it on trust.\n");
+		}
+
+		if (!scan.otherMods().isEmpty()) {
+			out.append("- Other mods that turned up in error lines: ")
+					.append(String.join(", ", scan.otherMods()))
+					.append(". Some of those are only passing the failure on.\n");
 		}
 
 		if (!scan.highlights().isEmpty()) {
-			out.append("- The lines it picked those out of (the full log is below, these are ")
-					.append("quoted, not interpreted):\n");
+			out.append("- The lines these come from (quoted, not interpreted; the full logs ")
+					.append("are below):\n");
 
 			for (String line : scan.highlights()) {
 				out.append("    ").append(line).append('\n');
@@ -193,13 +200,13 @@ public final class ReportBuilder {
 	/** The three outcomes that actually differ, kept apart. */
 	private static String describeLog(LogScan scan) {
 		if (scan.crashReport()) {
-			return "a crash report, see below.\n";
+			return "a crash report, in " + scan.crashReportSource() + ", see below.\n";
 		}
 
 		if (scan.errors()) {
-			return "no crash report, but there are errors in it - stack traces, failed mixins or "
-					+ "ERROR lines. Minecraft does not always write a crash report for those. They "
-					+ "are below and are the first thing to read.\n";
+			return "no crash report in either log, but there are errors - stack traces, failed "
+					+ "mixins or ERROR lines. Minecraft does not always write a crash report for "
+					+ "those. They are below and are the first thing to read.\n";
 		}
 
 		return "no crash report, no stack trace and no error lines.\n";
@@ -255,32 +262,41 @@ public final class ReportBuilder {
 	}
 
 	/**
-	 * Anything the JVM wrote before Fabric's logger was up - and anything the launcher
-	 * added afterwards - only exists here. Modrinth and the vanilla launcher put the file
-	 * next to latest.log; where it is missing, this section is simply left out.
+	 * The launcher's own log, where it keeps one next to latest.log. Anything the JVM
+	 * wrote before Fabric's logger was up - and the crash report itself, when the game
+	 * died past its own logger - only exists in there. Returns null when there is none,
+	 * or when the file is left over from an earlier session.
 	 */
-	private static void appendLauncherLog(StringBuilder out, WatchSession session) {
+	public static Path findLauncherLog(WatchSession session) {
 		Path dir = session.logFile.getParent();
 
 		if (dir == null) {
-			return;
+			return null;
 		}
 
 		for (String name : List.of("launcher_log.txt", "launcher.log")) {
 			Path file = dir.resolve(name);
 
-			// An old file from an earlier session would only mislead.
-			if (!Files.isReadable(file) || lastModified(file) < session.startedAt) {
-				continue;
+			if (Files.isReadable(file) && lastModified(file) >= session.startedAt) {
+				return file;
 			}
+		}
 
-			out.append("\n\n===== LAUNCHER LOG, LAST ").append(LAUNCHER_LINES).append(" LINES (")
-					.append(name).append(") =====\n")
-					.append("[The launcher's own output. Errors that happen before or outside ")
-					.append("Minecraft's logger end up here and nowhere else.]\n");
-			appendTail(out, file, LAUNCHER_LINES);
+		return null;
+	}
+
+	private static void appendLauncherLog(StringBuilder out, WatchSession session) {
+		Path file = findLauncherLog(session);
+
+		if (file == null) {
 			return;
 		}
+
+		out.append("\n\n===== LAUNCHER LOG, LAST ").append(LAUNCHER_LINES).append(" LINES (")
+				.append(file.getFileName()).append(") =====\n")
+				.append("[The launcher's own output. Errors that happen before or outside ")
+				.append("Minecraft's logger end up here and nowhere else.]\n");
+		appendTail(out, file, LAUNCHER_LINES);
 	}
 
 	/**

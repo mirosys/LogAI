@@ -51,9 +51,10 @@ public final class CrashWatcher {
 			// mod rewrites the session file on every save, so re-read it now.
 			session = reread(sessionFile, session);
 
-			// Read the log once and hand the result around: the kind of shutdown and the
-			// report both depend on what is in there.
-			LogScan scan = LogScan.of(session.logFile);
+			// Read both logs once and hand the result around: the kind of shutdown and the
+			// report depend on what is in them. The crash report is regularly in the
+			// launcher's log alone, so reading latest.log by itself is not enough.
+			LogScan scan = LogScan.of(session.logFile, ReportBuilder.findLauncherLog(session));
 			ShutdownKind kind = effectiveKind(session, scan);
 
 			if (wantsReport(session, kind)) {
