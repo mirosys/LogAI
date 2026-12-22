@@ -15,6 +15,8 @@ import dev.mirosys.logai.config.AiProvider;
  */
 public class AiChooserScreen extends SetupScreen {
 	private static final int ROW_HEIGHT = 24;
+	/** Packed closer together when the window is too short for the usual spacing. */
+	private static final int ROW_HEIGHT_TIGHT = 21;
 
 	private final List<Component> body;
 	private final Consumer<AiProvider> onPick;
@@ -33,13 +35,19 @@ public class AiChooserScreen extends SetupScreen {
 
 	@Override
 	protected int buttonTop() {
-		return this.height - 26 - AiProvider.values().length * ROW_HEIGHT;
+		return this.height - (this.tight() ? 14 : 26)
+				- AiProvider.values().length * this.rowHeight();
+	}
+
+	private int rowHeight() {
+		return this.tight() ? ROW_HEIGHT_TIGHT : ROW_HEIGHT;
 	}
 
 	@Override
 	protected void init() {
 		int centerX = this.width / 2;
 		int top = this.buttonTop();
+		int rowHeight = this.rowHeight();
 		AiProvider current = this.config.provider();
 
 		AiProvider[] providers = AiProvider.values();
@@ -57,7 +65,7 @@ public class AiChooserScreen extends SetupScreen {
 						this.config.save();
 						this.onPick.accept(provider);
 					})
-					.bounds(centerX - 100, top + i * ROW_HEIGHT, 200, 20)
+					.bounds(centerX - 100, top + i * rowHeight, 200, 20)
 					.build());
 		}
 	}

@@ -16,6 +16,8 @@ import net.minecraft.network.chat.Component;
  */
 public class TriggerChooserScreen extends SetupScreen {
 	private static final int ROW_HEIGHT = 24;
+	/** Packed closer together when the window is too short for the usual spacing. */
+	private static final int ROW_HEIGHT_TIGHT = 21;
 	private static final int ROWS = 4;
 	private static final int WIDTH = 250;
 
@@ -53,13 +55,18 @@ public class TriggerChooserScreen extends SetupScreen {
 
 	@Override
 	protected int buttonTop() {
-		return this.height - 40 - ROWS * ROW_HEIGHT;
+		return this.height - (this.tight() ? 30 : 40) - ROWS * this.rowHeight();
+	}
+
+	private int rowHeight() {
+		return this.tight() ? ROW_HEIGHT_TIGHT : ROW_HEIGHT;
 	}
 
 	@Override
 	protected void init() {
 		int left = this.width / 2 - WIDTH / 2;
 		int top = this.buttonTop();
+		int rowHeight = this.rowHeight();
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.triggerOnCrash)
 				.create(left, top, WIDTH, 20,
@@ -67,16 +74,16 @@ public class TriggerChooserScreen extends SetupScreen {
 						(button, value) -> this.config.triggerOnCrash = value));
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.triggerOnAltF4)
-				.create(left, top + ROW_HEIGHT, WIDTH, 20, Component.literal("Alt+F4"),
+				.create(left, top + rowHeight, WIDTH, 20, Component.literal("Alt+F4"),
 						(button, value) -> this.config.triggerOnAltF4 = value));
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.triggerOnWindowClose)
-				.create(left, top + 2 * ROW_HEIGHT, WIDTH, 20,
+				.create(left, top + 2 * rowHeight, WIDTH, 20,
 						Component.literal("Window closed / task manager"),
 						(button, value) -> this.config.triggerOnWindowClose = value));
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.triggerOnQuit)
-				.create(left, top + 3 * ROW_HEIGHT, WIDTH, 20,
+				.create(left, top + 3 * rowHeight, WIDTH, 20,
 						Texts.emphasis("Normal quits").append(Texts.warn(" (not recommended)")),
 						(button, value) -> this.config.triggerOnQuit = value));
 
