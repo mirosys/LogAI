@@ -67,26 +67,31 @@ tasks.register('copyToMods', Copy) {
 	from tasks.named('jar')
 	into modsDir ? file(modsDir) : layout.buildDirectory.dir("unused")
 
-	// Fabric refuses to start when it finds the same mod twice, so older jars of this
-	// mod have to go before the new one lands.
+	// Every jar of this mod goes first, the current version included.
+	//
+	// Older ones have to go because Fabric refuses to start when it finds the same mod
+	// twice. The current one has to go for a different reason: launchers such as the
+	// Modrinth App keep their mods as hard links into a content-addressed store of their
+	// own. Overwriting the file in place writes straight through that link and corrupts
+	// the launcher's copy, which then quarantines the mod and refuses to launch at all.
+	// Deleting first breaks the link, so the new jar is a file of its own.
 	doFirst {
 		file(modsDir).listFiles()?.each { existing ->
-			def ours = existing.name.startsWith("${project.base.archivesName.get()}-")
-					&& existing.name.endsWith('.jar')
+			if (!existing.name.startsWith("${project.base.archivesName.get()}-")
+					|| !existing.name.endsWith('.jar')) {
+				return
+			}
 
-			// Launchers sometimes leave their copy read-only, which blocks both the
-			// delete below and plain overwriting.
-			if (ours && !existing.canWrite()) {
+			// Those same launchers leave their copy read-only, which blocks the delete.
+			if (!existing.canWrite()) {
 				existing.setWritable(true)
 			}
 
-			if (ours && existing.name != jarName()) {
-				if (existing.delete()) {
-					logger.lifecycle("LogAI: removed stale ${existing.name}")
-				} else {
-					logger.warn("LogAI: could NOT remove ${existing.name} - close Minecraft, "
-							+ "otherwise Fabric will refuse to start with two versions of the mod")
-				}
+			if (existing.delete()) {
+				logger.lifecycle("LogAI: removed ${existing.name}")
+			} else {
+				logger.warn("LogAI: could NOT remove ${existing.name} - close Minecraft, "
+						+ "otherwise the old jar stays in place")
 			}
 		}
 	}
