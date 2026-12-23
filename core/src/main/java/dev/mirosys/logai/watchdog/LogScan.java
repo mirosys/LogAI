@@ -120,6 +120,11 @@ public final class LogScan {
 	private static final Pattern MIXIN_APPLY =
 			Pattern.compile("Mixin apply for mod ([\\w.+-]+) failed");
 	private static final Pattern PROVIDED_BY = Pattern.compile("provided by '([^']+)'");
+	/** Newer Forge, when a mod breaks while it is being loaded. Leaves nothing to guess. */
+	private static final Pattern FAILED_TO_LOAD =
+			Pattern.compile("Failed to create mod instance\\. ModID: ([\\w.+-]+)");
+	/** Newer Forge names the mod in every stack frame: "at TRANSFORMER/somemod@1.2.3/...". */
+	private static final Pattern MOD_FRAME = Pattern.compile("^\\s+at TRANSFORMER/([\\w.+-]+)@");
 
 	/** A stack frame, i.e. the indented "at package.Class.method(File.java:12)" lines. */
 	private static final Pattern STACK_FRAME = Pattern.compile("^\\s+at [\\w$.<>/]+\\(");
@@ -127,8 +132,12 @@ public final class LogScan {
 	private static final Pattern JOINING_SERVER = Pattern.compile("Connecting to \\S+, \\d+");
 	/** Minecraft's own line on joining a world, not a mod loading something of its own. */
 	private static final Pattern ADVANCEMENTS = Pattern.compile("Loaded \\d+ advancements");
-	/** An ordinary log line. A crash report's own lines carry no timestamp. */
-	private static final Pattern TIMESTAMPED = Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]");
+	/**
+	 * An ordinary log line. A crash report's own lines carry no timestamp. Newer Forge puts
+	 * the date in front, with the month in the system's language: "[23Dec2026 16:18:27.803]".
+	 */
+	private static final Pattern TIMESTAMPED =
+			Pattern.compile("^\\[(?:\\S+ )?\\d{2}:\\d{2}:\\d{2}[.\\]]");
 	/** Where a session begins, so an appended log is only read from its last one. */
 	private static final List<String> SESSION_START = Arrays.asList(
 			"Loading Minecraft ", "Setting user: ");
@@ -139,13 +148,15 @@ public final class LogScan {
 			"Mixin prepare failed",
 			"Mixin transformation of",
 			"Could not execute entrypoint stage",
+			"Failed to create mod instance",
 			"Incompatible mod set",
 			"requires any version of",
 			"Exception in thread",
 			"Caused by:");
 
 	/** Mod ids that only ever carry the message, never cause it. */
-	private static final Set<String> NEVER_THE_CULPRIT = Jdk8.setOf("minecraft", "fabricloader", "java");
+	private static final Set<String> NEVER_THE_CULPRIT = Jdk8.setOf("minecraft", "fabricloader", "java",
+			"forge", "net.minecraftforge.forge");
 
 	/** Keep the report readable: a handful of lines is a lead, fifty is another log. */
 	private static final int MAX_HIGHLIGHTS = 8;
@@ -176,8 +187,10 @@ public final class LogScan {
 		private boolean errors;
 		private boolean insideCrashReport;
 
+		private String failedToLoad;
 		private String deepestCause;
 		private String failedMixin;
+		private String crashingMod;
 		private String erroringMod;
 		private String runningEntrypoint;
 		private String crashDescription;
@@ -259,6 +272,10 @@ public final class LogScan {
 				collectBlame(line, cause);
 			}
 
+			if (crashReport && crashingMod == null) {
+				collectCrashingMod(line, stripped);
+			}
+
 			GamePhase reached = phaseOf(line);
 
 			if (reached != null && reached.ordinal() > phase.ordinal()) {
@@ -274,10 +291,35 @@ public final class LogScan {
 			}
 		}
 
+		/**
+		 * The first mod in the stack of the crash itself. Only from the crash on: the
+		 * stack traces before it are failures the game survived.
+		 */
+		private void collectCrashingMod(String line, String stripped) {
+			Matcher frame = MOD_FRAME.matcher(line);
+
+			if (!frame.find() || !usable(frame.group(1))) {
+				return;
+			}
+
+			crashingMod = frame.group(1);
+			mods.add(crashingMod);
+
+			if (highlights.size() < MAX_HIGHLIGHTS) {
+				highlights.add(shorten(stripped));
+			}
+		}
+
 		private void collectBlame(String line, boolean cause) {
+			Matcher broken = FAILED_TO_LOAD.matcher(line);
 			Matcher fromMod = FROM_MOD.matcher(line);
 			Matcher mixin = MIXIN_APPLY.matcher(line);
 			Matcher provided = PROVIDED_BY.matcher(line);
+
+			if (broken.find() && failedToLoad == null && usable(broken.group(1))) {
+				failedToLoad = broken.group(1);
+				mods.add(failedToLoad);
+			}
 
 			if (fromMod.find()) {
 				String mod = clean(fromMod.group(1));
@@ -316,7 +358,8 @@ public final class LogScan {
 		}
 
 		LogScan result() {
-			String culprit = firstOf(deepestCause, failedMixin, erroringMod, runningEntrypoint);
+			String culprit = firstOf(failedToLoad, deepestCause, failedMixin,
+					crashingMod, erroringMod, runningEntrypoint);
 			List<String> others = mods.stream()
 					.filter(mod -> !mod.equals(culprit))
 					.limit(MAX_OTHER_MODS)
@@ -324,9 +367,11 @@ public final class LogScan {
 
 			// A crash report says outright what the game was busy with. Where it does,
 			// that beats guessing from which log lines have appeared so far.
-			GamePhase finalPhase = crashDescription != null && crashDescription.contains("Initializing")
-					? GamePhase.STARTING
-					: phase;
+			// Forge shows a screen of its own when a mod did not load, sound and all, so there
+			// the usual lines appear although the game never got as far as its menu.
+			boolean neverStarted = failedToLoad != null
+					|| crashDescription != null && crashDescription.contains("Initializing");
+			GamePhase finalPhase = neverStarted ? GamePhase.STARTING : phase;
 
 			return new LogScan(crashReport, crashReportSource, errors, culprit, others,
 					Jdk8.copyOf(highlights), finalPhase);

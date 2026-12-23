@@ -1,0 +1,133 @@
+// Shared build logic for Forge on 1.21.5 and newer.
+//
+// The counterpart to fabric-version.gradle: the same screens, the same runtime and the same
+// version layers. Only the thin part that talks to the loader is Forge's own.
+//
+// There is no ForgeGradle here on purpose. It decompiles and recompiles the whole game for
+// every version before it does anything else, which takes gigabytes of memory and would hit
+// everyone who builds this project, even for Fabric alone. Forge's own installer produces
+// the very jar the game later runs from, in seconds, and that is all a compiler needs. The
+// game uses Mojang's names there, so nothing has to be mapped back either.
+evaluationDependsOn(':core')
+
+final String FORGE = "${project.minecraft_version}-${project.forge_version}"
+
+version = "${rootProject.mod_version}+${project.minecraft_version}-forge"
+group = rootProject.maven_group
+
+base {
+	archivesName = rootProject.archives_base_name
+}
+
+repositories {
+	maven {
+		name = 'Forge'
+		url = 'https://maven.minecraftforge.net/'
+		// The installer is a lone file; there is nothing to read about it.
+		metadataSources { artifact() }
+		content { includeGroup 'net.minecraftforge' }
+	}
+	maven {
+		name = 'Minecraft'
+		url = 'https://libraries.minecraft.net/'
+		content { includeGroup 'com.mojang' }
+	}
+	mavenCentral()
+}
+
+configurations {
+	forgeInstaller {
+		transitive = false
+	}
+}
+
+// Kept outside the build folder, so that "clean" does not download it all again.
+def forgeDir = rootProject.file(".gradle/forge/$FORGE")
+
+def installForge = tasks.register('installForge', JavaExec) {
+	description = "Lets Forge's installer set up $FORGE to compile against."
+	classpath = configurations.forgeInstaller
+	args '--installClient', forgeDir.absolutePath
+	// It leaves a log wherever it is started.
+	workingDir = temporaryDir
+
+	inputs.property 'forge', FORGE
+	outputs.file new File(forgeDir, "libraries/net/minecraftforge/forge/$FORGE/forge-$FORGE-client.jar")
+
+	doFirst {
+		// Without this file it takes the folder for something other than a launcher's.
+		forgeDir.mkdirs()
+		new File(forgeDir, 'launcher_profiles.json').text = '{"profiles":{}}'
+		// It names every single class it patches.
+		standardOutput = new File(temporaryDir, 'output.log').newOutputStream()
+	}
+}
+
+sourceSets.main {
+	java.srcDir rootProject.file('common-runtime/src/main/java')
+	java.srcDir rootProject.file('compat/platform/forge-modern/src/main/java')
+	java.srcDir rootProject.file('compat/log/slf4j/src/main/java')
+	java.srcDir rootProject.file('common-client/src/main/java')
+
+	java.srcDir rootProject.file("compat/paint/${project.paint_layer}/src/main/java")
+	java.srcDir rootProject.file("compat/keys/${project.keys_layer}/src/main/java")
+	java.srcDir rootProject.file("compat/screens/${project.screen_layer}/src/main/java")
+	java.srcDir rootProject.file("compat/game/${project.game_layer}/src/main/java")
+	// How a mod signs up for events is the one thing Forge itself changed in between.
+	java.srcDir rootProject.file("compat/events/${project.event_layer}/src/main/java")
+	resources.srcDir rootProject.file('common-client/src/main/resources')
+	resources.srcDir rootProject.file('compat/platform/forge-modern/src/main/resources')
+}
+
+dependencies {
+	forgeInstaller "net.minecraftforge:forge:$FORGE:installer"
+
+	compileOnly files(fileTree(new File(forgeDir, 'libraries')) {
+		include '**/*.jar'
+		// The untouched game; Forge's patched one is the one to go by.
+		exclude 'net/minecraft/**'
+	}) {
+		builtBy installForge
+	}
+
+	// The game's own libraries come from the launcher, not from the installer. These are the
+	// few that show up in the signatures of what this mod calls.
+	compileOnly 'com.mojang:brigadier:1.3.10'
+	compileOnly 'com.mojang:datafixerupper:8.0.16'
+	compileOnly 'org.slf4j:slf4j-api:2.0.16'
+
+	implementation project(':core')
+}
+
+processResources {
+	def values = [
+			'version': project.version.toString(),
+			'forge_major': project.forge_version.toString().tokenize('.')[0],
+			'minecraft_range': project.minecraft_range.toString(),
+			'pack_formats': project.pack_formats.toString()
+	]
+	inputs.properties values
+
+	filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+		expand(values)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = project.java_release.toInteger()
+	options.encoding = 'UTF-8'
+}
+
+java {
+	withSourcesJar()
+}
+
+jar {
+	// The watcher runs as its own process, started with "java -cp <this jar>".
+	dependsOn ':core:classes'
+	from project(':core').sourceSets.main.output
+
+	from(rootProject.file('LICENSE')) {
+		rename { "${it}_${rootProject.archives_base_name}" }
+	}
+}

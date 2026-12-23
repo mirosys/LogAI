@@ -1,13 +1,8 @@
-package dev.mirosys.logai;
+package dev.mirosys.logai.client;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -15,19 +10,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 
-import dev.mirosys.logai.client.Keyboard;
-import dev.mirosys.logai.client.LanguageChooserScreen;
-import dev.mirosys.logai.client.LanguageSupport;
-import dev.mirosys.logai.client.SetupIntroScreen;
-import dev.mirosys.logai.client.SetupUpdateScreen;
+import dev.mirosys.logai.LogAI;
+import dev.mirosys.logai.LogAIRuntime;
 import dev.mirosys.logai.config.LogAIConfig;
 import dev.mirosys.logai.watchdog.ShutdownKind;
 
 /**
- * Everything that needs Minecraft classes. The crash reporter itself is already running
- * by the time this is reached, see {@link LogAIPreLaunch}.
+ * What LogAI does while the game runs. The crash reporter itself is already running by the
+ * time any of this is reached.
+ *
+ * <p>Fabric and Forge announce the same three moments under different names. Each has a
+ * small class of its own that listens for them and calls the methods here.
  */
-public final class LogAIClient implements ClientModInitializer {
+public final class GameHooks {
 	/**
 	 * How long a seen Alt+F4 counts as the explanation for a close. Between the key press
 	 * and the end of shutdown, a big modpack easily takes a second or two.
@@ -41,42 +36,34 @@ public final class LogAIClient implements ClientModInitializer {
 	private static int leftAlt = UNKNOWN_KEY;
 	private static int rightAlt = UNKNOWN_KEY;
 
+	private static boolean keysResolved;
 	private static long altF4SeenAt;
 	/** Keeps the setup from reappearing right after it was closed. */
 	private static boolean setupShown;
 
-	@Override
-	public void onInitializeClient() {
-		// Normally long done, but if preLaunch was skipped a late start still beats none.
-		LogAIRuntime.bootstrap();
-
-		registerShutdownMarker();
-		registerAltF4Watch();
-		registerSetupScreen();
+	private GameHooks() {
 	}
 
 	/**
-	 * Written on every orderly shutdown, with the kind of shutdown as its content. Alt+F4
-	 * counts as orderly too: Minecraft handles it like a normal quit.
+	 * The game is shutting down in an orderly way: writes down which way that was. Alt+F4
+	 * counts as orderly too, because Minecraft handles it like a normal quit.
 	 */
-	private static void registerShutdownMarker() {
+	public static void stopping(Minecraft client) {
 		Path markerFile = LogAIRuntime.markerFile();
 
 		if (markerFile == null) {
 			return;
 		}
 
-		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-			ShutdownKind kind = detectShutdownKind(client);
+		ShutdownKind kind = detectShutdownKind(client);
 
-			try {
-				Files.createDirectories(markerFile.getParent());
-				Files.writeString(markerFile, kind.name());
-				LogAI.LOGGER.info("Shutting down, LogAI recorded this as {}", kind);
-			} catch (IOException e) {
-				LogAI.LOGGER.warn("Could not write the shutdown marker", e);
-			}
-		});
+		try {
+			Files.createDirectories(markerFile.getParent());
+			Files.writeString(markerFile, kind.name());
+			LogAI.LOGGER.info("Shutting down, LogAI recorded this as {}", kind);
+		} catch (IOException e) {
+			LogAI.LOGGER.warn("Could not write the shutdown marker", e);
+		}
 	}
 
 	/**
@@ -107,12 +94,23 @@ public final class LogAIClient implements ClientModInitializer {
 	}
 
 	/**
-	 * Remembers when Alt+F4 was last held down. The key press is the only thing that
-	 * separates Alt+F4 from the X button or the task manager. A frozen game no longer
-	 * ticks, so there it stays at the general "closed from outside" - which is also more
-	 * honest.
+	 * The end of a client tick: remembers when Alt+F4 was last held down. The key press is
+	 * the only thing that separates Alt+F4 from the X button or the task manager. A frozen
+	 * game no longer ticks, so there it stays at the general "closed from outside" - which
+	 * is also more honest.
 	 */
-	private static void registerAltF4Watch() {
+	public static void tick() {
+		if (altF4Down()) {
+			altF4SeenAt = System.currentTimeMillis();
+		}
+	}
+
+	private static void resolveKeys() {
+		if (keysResolved) {
+			return;
+		}
+
+		keysResolved = true;
 		f4 = keyCode("key.keyboard.f4");
 		leftAlt = keyCode("key.keyboard.left.alt");
 		rightAlt = keyCode("key.keyboard.right.alt");
@@ -122,17 +120,12 @@ public final class LogAIClient implements ClientModInitializer {
 			// in the general case, which is honest rather than wrong.
 			LogAI.LOGGER.warn("Could not resolve the Alt+F4 keys, so it will be reported as a "
 					+ "plain window close");
-			return;
 		}
-
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (altF4Down()) {
-				altF4SeenAt = System.currentTimeMillis();
-			}
-		});
 	}
 
 	private static boolean altF4Down() {
+		resolveKeys();
+
 		try {
 			return isDown(f4) && (isDown(leftAlt) || isDown(rightAlt));
 		} catch (RuntimeException windowGone) {
@@ -172,24 +165,23 @@ public final class LogAIClient implements ClientModInitializer {
 	}
 
 	/**
-	 * Shows the setup on the first start and after every version change - then only as a
-	 * short question whether to keep the existing settings.
+	 * A screen was just set up. On the title screen this shows the setup - on the first
+	 * start and after every version change, then only as a short question whether to keep
+	 * the existing settings.
 	 */
-	private static void registerSetupScreen() {
-		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-			if (!(screen instanceof TitleScreen)) {
-				return;
-			}
+	public static void screenReady(Screen screen) {
+		if (!(screen instanceof TitleScreen)) {
+			return;
+		}
 
-			LogAIRuntime.followGameLanguage();
-			LogAIConfig config = LogAIRuntime.config();
+		LogAIRuntime.followGameLanguage();
+		LogAIConfig config = LogAIRuntime.config();
 
-			if (setupShown || !config.needsSetup(LogAIRuntime.modVersion())) {
-				return;
-			}
+		if (setupShown || !config.needsSetup(LogAIRuntime.modVersion())) {
+			return;
+		}
 
-			setupShown = true;
-			dev.mirosys.logai.client.Screens.open(firstScreen(config, screen));
-		});
+		setupShown = true;
+		Screens.open(firstScreen(config, screen));
 	}
 }

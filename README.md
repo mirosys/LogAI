@@ -10,17 +10,22 @@ account you already have, in your own browser.
 
 | Minecraft | Loader |
 | --- | --- |
-| 1.21.5, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3, 26.4.1 | Fabric |
-| 1.8.9, 1.12.2 | Forge or Legacy Fabric, one jar each |
+| 1.21.5, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3, 26.4.1 | Fabric or Forge |
+| 1.8.9, 1.12.2 | Legacy Fabric or Forge |
 
-Each has a jar of its own. The settings are behind Mod Menu on the newer versions, and behind a
-small LogAI button on the title screen on 1.8.9 and 1.12.2.
+Every combination has a jar of its own. For the newer versions the Forge ones end in `-forge` and
+the ones without a suffix are for Fabric.
+
+The settings are behind Mod Menu on Fabric and behind "Config" in the mod list on Forge. On 1.8.9
+and 1.12.2 there is a small LogAI button on the title screen instead.
 
 ## How it works
 
 1. On startup the mod launches a small **companion process** in its own JVM and hands it the
    Minecraft process id. Because that process is not part of Minecraft, it survives every kind
    of crash - exception, freeze, native JVM crash, even a kill from the task manager.
+   Fabric lets a mod do that before Minecraft itself starts. Forge only does once it creates its
+   mods, so a game that dies earlier - a missing dependency, for one - gets no report there.
 2. On shutdown the mod records HOW the game ended: `QUIT` for the in-game quit button,
    `ALT_F4` when the key press was seen, `WINDOW_CLOSE` for the window X or the task manager
    (those two are indistinguishable to any program), and no marker at all when the process died
@@ -42,7 +47,9 @@ Point `JAVA_HOME` at one, or set `org.gradle.java.home` in your own `~/.gradle/g
 ./gradlew build
 ```
 
-The finished jars land in `versions/<version>/build/libs/`. Forge for 1.12.2 needs a build of its
+The finished jars land in `versions/<version>/build/libs/`. The first build of each newer Forge
+version runs Forge's own installer into `.gradle/forge/`, to have something to compile against.
+Forge for 1.12.2 needs a build of its
 own, `./gradlew buildForge1122`, and a JDK 8 named as `jdk8_home` in the same file.
 
 To have the newest version copied straight into a Minecraft instance

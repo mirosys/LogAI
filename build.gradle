@@ -5,10 +5,10 @@
 // Build one:                        ./gradlew :versions:26.4.1:build
 // Build and install into the test instance: ./gradlew install
 //
-// Ten of the eleven versions are built here. Forge for 1.12.2 is not: it needs
-// ForgeGradle 2.3, which needs Gradle 4 and Java 8, so it has its own wrapper in
-// versions/1.12.2-forge and its own build file explaining why. Set jdk8_home in
-// ~/.gradle/gradle.properties and "./gradlew buildForge1122" runs it from here.
+// All of them but one are built here. Forge for 1.12.2 is not: it needs ForgeGradle 2.3,
+// which needs Gradle 4 and Java 8, so it has its own wrapper in versions/1.12.2-forge and
+// its own build file explaining why. Set jdk8_home in ~/.gradle/gradle.properties and
+// "./gradlew buildForge1122" runs it from here.
 
 def testVersion = (project.findProperty('test_version') ?: '26.4.1').toString()
 def modsDir = project.findProperty('mods_dir')?.toString()?.trim()

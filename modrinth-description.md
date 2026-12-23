@@ -20,14 +20,16 @@ log as a file on your clipboard and opens the AI you picked. One Ctrl+V, one Ent
 
 Three screens on first launch: pick your AI, make sure you are signed in to it, and choose
 which kinds of shutdown should get you a report. Everything is changeable later under
-**Mods → LogAI → settings** (needs Mod Menu).
+**Mods → LogAI**: with Mod Menu on Fabric, with the "Config" button on Forge. On 1.8.9 and 1.12.2
+there is a small LogAI button on the title screen.
 
 ## How it works, for the curious
 
 ### The watcher
 
-At preLaunch, before Minecraft itself starts, LogAI spawns a small companion process in its
-own JVM and hands it this game's process id. Because that process is not part of Minecraft,
+Before Minecraft itself starts, LogAI spawns a small companion process in its own JVM and hands
+it this game's process id. On Forge that happens a little later, when it creates its mods, so a
+game that dies before that point gets no report there. Because that process is not part of Minecraft,
 it survives every kind of death: an exception, a freeze, a native JVM crash, or a hard kill
 from the task manager. It sleeps until the game process disappears.
 
@@ -89,6 +91,10 @@ browser - LogAI never handles your account.
 
 ## Requirements
 
-- Minecraft 26.4.1, Fabric
-- Fabric API
-- Mod Menu (optional, but it is the way into the settings)
+One jar for each combination, so take the one that names yours:
+
+- Minecraft 1.21.5, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1, on Forge or Fabric
+- Minecraft 1.8.9 or 1.12.2, on Forge or Legacy Fabric
+
+Fabric from 1.21.5 on also needs Fabric API. Mod Menu is optional there, but it is the way into
+the settings.

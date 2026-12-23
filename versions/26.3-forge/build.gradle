@@ -1,0 +1,7 @@
+// One Minecraft version on Forge. Everything that is not version-specific is shared; see
+// gradle/forge-version.gradle.
+plugins {
+	id 'java'
+}
+
+apply from: rootProject.file('gradle/forge-version.gradle')

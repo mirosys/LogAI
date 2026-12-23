@@ -16,9 +16,9 @@ import dev.mirosys.logai.watchdog.WatcherLauncher;
  * The part of the mod that has to run as early as possible: read the config and start
  * the watcher.
  *
- * <p>Triggered from the {@code preLaunch} entrypoint, before Minecraft itself starts, so a
- * crash during loading is covered too - that is when things fail most often. Nothing in
- * here may touch Minecraft classes.
+ * <p>On Fabric that is the {@code preLaunch} entrypoint, before Minecraft itself starts, and
+ * on Forge the mod's constructor. A crash during loading is covered too that way - that is
+ * when things fail most often. Nothing in here may touch Minecraft classes.
  */
 public final class LogAIRuntime {
 	private static LogAIConfig config;
