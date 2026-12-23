@@ -1,112 +1,117 @@
-// Forge on a Minecraft from 2015. The current ForgeGradle stopped supporting these
-// versions long ago; Essential's fork of Architectury Loom still builds them, and runs
-// on a current Gradle and JDK.
+// Forge for 1.12.2, built on its own.
+//
+// Every other version is built by the project in the folder above. This one cannot be:
+// Essential's Loom fork, which builds Forge 1.8.9 there, merges the client and server
+// jars differently from what Forge's 1.12.2 binary patches expect, and the patching
+// fails on a checksum before any of this mod's code is even looked at.
+//
+// So this version uses what 1.12.2 mods were actually built with: ForgeGradle 2.3, which
+// needs Gradle 4 and Java 8 - hence its own wrapper, its own settings.gradle and its own
+// JDK, all of them far too old for the build next door to share.
+//
+// Build it with:  cd versions/1.12.2-forge && ./gradlew build
 buildscript {
 	repositories {
-		maven { url = 'https://repo.essential.gg/repository/maven-public' }
-		maven { url = 'https://maven.fabricmc.net/' }
-		maven { url = 'https://maven.architectury.dev/' }
 		maven { url = 'https://maven.minecraftforge.net/' }
-		mavenCentral()
-		gradlePluginPortal()
+		maven { url = 'https://repo.maven.apache.org/maven2' }
+		jcenter()
 	}
 
 	dependencies {
-		classpath "gg.essential:architectury-loom:${loom_version}"
-
-		// Forge 1.8.9 ships libraries packed with pack200, which Java dropped in 14.
-		// Loom looks for an implementation of its own interface through the service
-		// loader, and this is the one that answers.
-		classpath 'dev.architectury:architectury-pack200:0.1.3'
+		classpath 'net.minecraftforge.gradle:ForgeGradle:2.3-SNAPSHOT'
 	}
 }
 
-// Forge for 1.12.2 publishes its development jar as "userdev3", while Loom asks for
-// "userdev" and offers no way to change that. The file itself is the right one, so the
-// pieces are fetched once and laid out under the names Loom looks for. This happens
-// while the build is being configured, because that is when Loom resolves them - a task
-// would be too late. Once the module answers from here, its other artifacts have to be
-// here too, which is why the universal jar comes along.
-def forgeRepo = layout.buildDirectory.get().asFile.toPath().resolve('forge-repo')
-def forgeDir = forgeRepo.resolve("net/minecraftforge/forge/${project.forge_version}")
-def remote = 'https://maven.minecraftforge.net/net/minecraftforge/forge/' +
-		"${project.forge_version}/forge-${project.forge_version}-"
+apply plugin: 'net.minecraftforge.gradle.forge'
 
-// What Loom asks for -> what Forge actually published under.
-['userdev': 'userdev3', 'universal': 'universal', 'installer': 'installer'].each { wanted, published ->
-	def file = forgeDir.resolve("forge-${project.forge_version}-${wanted}.jar")
 
-	if (!java.nio.file.Files.exists(file)) {
-		java.nio.file.Files.createDirectories(forgeDir)
-		logger.lifecycle("LogAI: fetching Forge ${project.forge_version} ${published}")
-		file.toFile().withOutputStream { out ->
-			new URL(remote + published + '.jar').withInputStream { out << it }
-		}
-	}
+def root = file('../..')
+def props = new Properties()
+root.toPath().resolve('gradle.properties').withInputStream { props.load(it) }
+
+version = "${props.mod_version}+1.12.2-forge"
+group = props.maven_group
+archivesBaseName = props.archives_base_name
+
+sourceCompatibility = targetCompatibility = '1.8'
+compileJava.options.encoding = 'UTF-8'
+
+minecraft {
+	// 14.23.5.2847 is the last 1.12.2 build whose development jar is published under the
+	// name ForgeGradle 2.3 looks for; the later ones renamed it, and the classifier is a
+	// constant in the plugin's bytecode.
+	version = '1.12.2-14.23.5.2847'
+	mappings = 'stable_39'
+	runDir = 'run'
 }
 
-forgeDir.resolve("forge-${project.forge_version}.pom").toFile().text = """\
-<project>
-	<modelVersion>4.0.0</modelVersion>
-	<groupId>net.minecraftforge</groupId>
-	<artifactId>forge</artifactId>
-	<version>${project.forge_version}</version>
-	<packaging>jar</packaging>
-</project>
+// Forge reads the mod's version from an annotation, which has to be a constant at
+// compile time - so it is written out from the version in the project above rather than
+// typed a second time where it could drift. ForgeGradle has a token replacement of its
+// own for this, but it runs over the resources as well and mangles the description in
+// mcmod.info into real line breaks.
+def versionSourceDir = new File(buildDir, 'generated/version')
+
+task writeModVersion {
+	inputs.property 'version', project.version
+	outputs.dir versionSourceDir
+
+	doLast {
+		def target = new File(versionSourceDir, 'dev/mirosys/logai/legacy/ModVersion.java')
+		target.parentFile.mkdirs()
+		target.text = """package dev.mirosys.logai.legacy;
+
+/** The mod's version, written out by the build. */
+public final class ModVersion {
+	public static final String VERSION = "${project.version}";
+
+	private ModVersion() {
+	}
+}
 """
+	}
+}
 
-repositories {
-	maven {
-		name = 'Forge, renamed'
-		url = forgeRepo.toUri()
-		metadataSources {
-			mavenPom()
-			artifact()
+tasks.sourceMainJava.dependsOn writeModVersion
+compileJava.dependsOn writeModVersion
+
+sourceSets.main {
+	java.srcDirs = [
+			versionSourceDir,
+			new File(root, 'core/src/main/java'),
+			new File(root, 'common-runtime/src/main/java'),
+			new File(root, 'compat/log/log4j/src/main/java'),
+			new File(root, 'compat/platform/forge/src/main/java'),
+			new File(root, 'legacy-client/src/main/java'),
+			new File(root, 'compat/legacy/forge/src/main/java'),
+			new File(root, 'compat/game/forge/src/main/java')
+	]
+	resources.srcDirs = [
+			new File(root, 'compat/legacy/forge/src/main/resources'),
+			new File(root, 'core/src/main/resources')
+	]
+}
+
+processResources {
+	inputs.property 'version', project.version
+
+	from(new File(root, 'common-client/src/main/resources/assets')) {
+		into 'assets'
+	}
+
+	filesMatching('mcmod.info') {
+		// Not expand(): Gradle 4's template engine turns the \n in the description into
+		// real line breaks, which leaves control characters inside a JSON string. A plain
+		// replacement has no such opinion.
+		filter { line ->
+			line.replace('${version}', project.version.toString())
+					.replace('${minecraft_version}', '1.12.2')
 		}
 	}
+}
 
-	maven {
-		name = 'Legacy Fabric'
-		url = 'https://repo.legacyfabric.net/repository/legacyfabric/'
+jar {
+	from(new File(root, 'LICENSE')) {
+		rename { "${it}_${archivesBaseName}" }
 	}
-
-	maven {
-		url = 'https://maven.minecraftforge.net/'
-
-		// The MCP mappings are a bare zip with no pom beside it, so Gradle has to be
-		// allowed to go by the file alone.
-		metadataSources {
-			mavenPom()
-			artifact()
-		}
-	}
-}
-
-apply plugin: 'gg.essential.loom'
-
-loom {
-	// Loom remaps through Fabric's intermediary even on Forge, and fabricmc.net has none
-	// for a Minecraft this old. Legacy Fabric does.
-	intermediaryUrl = 'https://repo.legacyfabric.net/repository/legacyfabric/net/legacyfabric/intermediary/%1$s/intermediary-%1$s-v2.jar'
-
-	forge {
-		// Forge 1.8.9 ships libraries packed with pack200, which Java dropped in 14.
-		// Loom has no implementation of its own and asks to be handed one.
-		pack200Provider = new dev.architectury.pack200.java.Pack200Adapter()
-	}
-}
-
-java {
-	toolchain.languageVersion = JavaLanguageVersion.of(21)
-}
-
-dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "de.oceanlabs.mcp:mcp_stable:${project.mcp_version}@zip"
-	forge "net.minecraftforge:forge:${project.forge_version}"
-}
-
-tasks.withType(JavaCompile).configureEach {
-	options.release = 8
-	options.encoding = 'UTF-8'
 }

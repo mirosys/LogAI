@@ -1,9 +1,14 @@
 // The root project builds nothing itself. The mod is built once per Minecraft version
-// in versions/<minecraft>, from the sources in common-client and core.
+// in versions/<minecraft>, from the sources shared between them.
 //
 // Build every version:              ./gradlew build
 // Build one:                        ./gradlew :versions:26.4.1:build
 // Build and install into the test instance: ./gradlew install
+//
+// Ten of the eleven versions are built here. Forge for 1.12.2 is not: it needs
+// ForgeGradle 2.3, which needs Gradle 4 and Java 8, so it has its own wrapper in
+// versions/1.12.2-forge and its own build file explaining why. Set jdk8_home in
+// ~/.gradle/gradle.properties and "./gradlew buildForge1122" runs it from here.
 
 def testVersion = (project.findProperty('test_version') ?: '26.4.1').toString()
 def modsDir = project.findProperty('mods_dir')?.toString()?.trim()
@@ -14,6 +19,28 @@ tasks.register('build') {
 	// ":versions" is only a folder in the tree and builds nothing of its own.
 	dependsOn subprojects.findAll { new File(it.projectDir, 'build.gradle').exists() }
 			.collect { "${it.path}:build" }
+}
+
+// The one version that cannot be built alongside the others, driven from here anyway.
+tasks.register('buildForge1122', Exec) {
+	description = 'Builds Forge for 1.12.2, in its own old-Gradle build.'
+	group = 'build'
+
+	def jdk8 = project.findProperty('jdk8_home')?.toString()?.trim()
+	def standalone = file('versions/1.12.2-forge')
+
+	workingDir = standalone
+	commandLine = [new File(standalone, 'gradlew.bat').absolutePath, 'build', '--no-daemon']
+
+	doFirst {
+		if (!jdk8) {
+			throw new GradleException('Set jdk8_home in ~/.gradle/gradle.properties to a '
+					+ 'JDK 8; ForgeGradle 2.3 runs on nothing newer.')
+		}
+
+		environment 'JAVA_HOME', jdk8
+		args "-Dorg.gradle.java.home=${jdk8}"
+	}
 }
 
 // Copies one version's jar into a Minecraft instance, so a test is one launch away.
