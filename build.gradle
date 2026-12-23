@@ -48,7 +48,13 @@ tasks.register('buildForge1122', Exec) {
 tasks.register('copyToMods', Copy) {
 	onlyIf { modsDir }
 	dependsOn ":versions:$testVersion:build"
-	from project(":versions:$testVersion").tasks.named('remapJar')
+	// Not the remapJar task: only the obfuscated versions have one, and asking an
+	// unevaluated subproject for a task by name fails for the rest. The built jar is in
+	// the same place either way.
+	from(project(":versions:$testVersion").layout.buildDirectory.dir('libs')) {
+		include '*.jar'
+		exclude '*-sources.jar'
+	}
 	into modsDir ? file(modsDir) : layout.buildDirectory.dir('unused')
 
 	// Every jar of this mod goes first, the current version included.
