@@ -25,17 +25,11 @@ public final class WatchSession {
 	public Path markerFile;
 	/** Written by the test button so the report is not read as a real crash. */
 	public Path testMarkerFile;
-	/** The recorded command line for restarting. Contains the access token. */
-	public Path restartCommandFile;
 	public Path reportDir;
 
 	public AiProvider provider = AiProvider.CLAUDE;
 	/** Already resolved: the watcher has no Minecraft to ask what AUTO means. */
 	public Language language = Language.ENGLISH;
-	public boolean autoOpen;
-	public boolean autoRestart;
-	/** Experimental: a launcher link to restart through; empty means restart directly. */
-	public String launchLink = "";
 
 	public boolean triggerOnCrash = true;
 	public boolean triggerOnAltF4 = true;
@@ -56,13 +50,9 @@ public final class WatchSession {
 		p.setProperty("logFile", absolute(logFile));
 		p.setProperty("markerFile", absolute(markerFile));
 		p.setProperty("testMarkerFile", absolute(testMarkerFile));
-		p.setProperty("restartCommandFile", absolute(restartCommandFile));
 		p.setProperty("reportDir", absolute(reportDir));
 		p.setProperty("provider", provider.name());
 		p.setProperty("language", language.code());
-		p.setProperty("autoOpen", Boolean.toString(autoOpen));
-		p.setProperty("autoRestart", Boolean.toString(autoRestart));
-		p.setProperty("launchLink", launchLink == null ? "" : launchLink);
 		p.setProperty("triggerOnCrash", Boolean.toString(triggerOnCrash));
 		p.setProperty("triggerOnAltF4", Boolean.toString(triggerOnAltF4));
 		p.setProperty("triggerOnWindowClose", Boolean.toString(triggerOnWindowClose));
@@ -93,13 +83,9 @@ public final class WatchSession {
 		s.logFile = path(p, "logFile");
 		s.markerFile = path(p, "markerFile");
 		s.testMarkerFile = path(p, "testMarkerFile");
-		s.restartCommandFile = path(p, "restartCommandFile");
 		s.reportDir = path(p, "reportDir");
 		s.provider = AiProvider.byName(p.getProperty("provider"), AiProvider.CLAUDE);
 		s.language = Language.byCode(p.getProperty("language"), Language.ENGLISH);
-		s.autoOpen = flag(p, "autoOpen", false);
-		s.autoRestart = flag(p, "autoRestart", false);
-		s.launchLink = p.getProperty("launchLink", "");
 		s.triggerOnCrash = flag(p, "triggerOnCrash", true);
 		s.triggerOnAltF4 = flag(p, "triggerOnAltF4", true);
 		s.triggerOnWindowClose = flag(p, "triggerOnWindowClose", true);

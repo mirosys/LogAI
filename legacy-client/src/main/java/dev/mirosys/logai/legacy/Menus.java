@@ -63,9 +63,7 @@ public final class Menus {
 				.say(tr("setup.update.1", LogAIRuntime.modVersion()))
 				.blank()
 				.say(tr("setup.update.2"))
-				.say(tr("setup.update.ai") + "  " + config().provider().displayName(),
-						tr("setup.update.autoopen") + "  " + onOff(config().autoOpen),
-						tr("setup.update.autorestart") + "  " + onOff(config().autoRestart))
+				.say(tr("setup.update.ai") + "  " + config().provider().displayName())
 				.blank()
 				.say(tr("setup.update.question"))
 				.row(tr("setup.update.keep"), new Runnable() {
@@ -317,28 +315,6 @@ public final class Menus {
 					@Override
 					public void press() {
 						LegacyScreens.open(language(false));
-					}
-				})
-				.row(new Menu.Row() {
-					@Override
-					public String label() {
-						return toggle(tr("settings.autoopen"), config.autoOpen);
-					}
-
-					@Override
-					public void press() {
-						config.autoOpen = !config.autoOpen;
-					}
-				})
-				.row(new Menu.Row() {
-					@Override
-					public String label() {
-						return toggle(tr("settings.autorestart"), config.autoRestart);
-					}
-
-					@Override
-					public void press() {
-						config.autoRestart = !config.autoRestart;
 					}
 				})
 				.row(tr("settings.signin"), new Runnable() {

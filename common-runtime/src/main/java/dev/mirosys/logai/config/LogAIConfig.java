@@ -24,10 +24,6 @@ public final class LogAIConfig {
 	public String provider = AiProvider.CLAUDE.name();
 	/** The chosen language, by enum name. AUTO follows Minecraft's own setting. */
 	public String language = Language.AUTO.name();
-	/** Copy and open the browser without asking. */
-	public boolean autoOpen = false;
-	/** Restart Minecraft after a crash. */
-	public boolean autoRestart = false;
 
 	// Which kinds of shutdown should produce a report.
 	public boolean triggerOnCrash = true;
@@ -37,8 +33,6 @@ public final class LogAIConfig {
 
 	/** Overrides the launcher detection when set. */
 	public String launcherOverride = "";
-	/** Experimental: a link that asks the launcher to start this instance. */
-	public String launchLink = "";
 
 	private transient Path file;
 	private transient Runnable onSaved;

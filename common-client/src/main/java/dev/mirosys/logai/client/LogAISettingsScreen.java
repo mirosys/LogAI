@@ -3,7 +3,6 @@ package dev.mirosys.logai.client;
 import java.util.List;
 
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -26,7 +25,7 @@ public class LogAISettingsScreen extends PaintedScreen {
 	/**
 	 * How the rows are placed, picked to suit the window.
 	 *
-	 * <p>Ten rows of buttons need their room, and a small window - Minecraft started
+	 * <p>Seven rows of buttons need their room, and a small window - Minecraft started
 	 * windowed on a laptop, or a large GUI scale - does not have it. So the spacing is
 	 * tightened step by step, the warning line goes, and in the end the Done button
 	 * follows the list instead of sitting at the bottom of the screen.
@@ -41,7 +40,7 @@ public class LogAISettingsScreen extends PaintedScreen {
 
 		/** The index of the test button: right after the warning line, where there is one. */
 		int testRow() {
-			return this.warning ? 9 : 8;
+			return this.warning ? 6 : 5;
 		}
 
 		int bottom() {
@@ -109,20 +108,10 @@ public class LogAISettingsScreen extends PaintedScreen {
 				.bounds(left, top + 2 * rowHeight, WIDTH, 20)
 				.build());
 
-		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.autoOpen)
-				.create(left, top + 3 * rowHeight, WIDTH, 20,
-						Component.literal(tr("settings.autoopen")),
-						(button, value) -> this.config.autoOpen = value));
-
-		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.autoRestart)
-				.create(left, top + 4 * rowHeight, WIDTH, 20,
-						Component.literal(tr("settings.autorestart")),
-						(button, value) -> this.config.autoRestart = value));
-
 		this.addRenderableWidget(Button
 				.builder(Component.literal(tr("settings.signin")),
 						button -> UriOpener.open(this.config.provider().loginUrl()))
-				.bounds(left, top + 5 * rowHeight, WIDTH, 20)
+				.bounds(left, top + 3 * rowHeight, WIDTH, 20)
 				.build());
 
 		this.addRenderableWidget(Button
@@ -130,18 +119,7 @@ public class LogAISettingsScreen extends PaintedScreen {
 					this.config.save();
 					Screens.open(SetupIntroScreen.create(this.parent));
 				})
-				.bounds(left, top + 6 * rowHeight, WIDTH, 20)
-				.build());
-
-		boolean linkSet = this.config.launchLink != null && !this.config.launchLink.isBlank();
-		this.addRenderableWidget(Button
-				.builder(Texts.dim(tr("settings.experimental"))
-								.append(linkSet ? Texts.emphasis(":  " + tr("settings.experimental.inuse")) : Component.empty()),
-						button -> {
-							this.config.save();
-							Screens.open(new ExperimentalScreen(this));
-						})
-				.bounds(left, top + 7 * rowHeight, WIDTH, 20)
+				.bounds(left, top + 4 * rowHeight, WIDTH, 20)
 				.build());
 
 		this.addRenderableWidget(Button
@@ -199,7 +177,7 @@ public class LogAISettingsScreen extends PaintedScreen {
 			graphics.centeredText(this.font, Texts.dim(tr("settings.stored")),
 					centerX, this.layout.top() - 20, 0xFFA0A0A0);
 			graphics.centeredText(this.font, Texts.warn(tr("settings.test.warning")),
-					centerX, this.layout.top() + 8 * this.layout.rowHeight() + 8, 0xFFA0A0A0);
+					centerX, this.layout.top() + 5 * this.layout.rowHeight() + 8, 0xFFA0A0A0);
 		}
 	}
 }

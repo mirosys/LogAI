@@ -69,8 +69,8 @@ public final class ClipboardHelper implements ClipboardOwner {
 	 * Keeps the process alive for as long as the clipboard needs it.
 	 *
 	 * <p>Windows and macOS store the content themselves; there is nothing to wait for.
-	 * On Linux the content dies with the owning process, so when no dialog stays open the
-	 * watcher has to wait quietly in the background instead.
+	 * On Linux the content dies with the owning process, so once the dialog is closed the
+	 * watcher waits quietly in the background until it has been pasted.
 	 */
 	public static void holdWhileNeeded() {
 		if (Os.current() != Os.LINUX) {

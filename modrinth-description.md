@@ -14,7 +14,6 @@ log as a file on your clipboard and opens the AI you picked. One Ctrl+V, one Ent
 - Watches the game from **outside**, so it survives crashes, freezes, native faults and hard kills
 - Tells you **why** it thinks the game died, instead of leaving the AI to guess
 - Puts the report on your clipboard **as a file** - paste it, send it, done
-- Optionally restarts Minecraft afterwards
 - Client side only, and it never uploads anything itself
 
 ## Setup
@@ -73,22 +72,8 @@ memory, or was closed on purpose - and the AI has to guess.
 
 The report goes on the clipboard **as a file**, not as text, so a single Ctrl+V in the chat
 attaches it. On Linux the content belongs to the process that put it there, so the watcher
-outlives the copy: it stays alive while the dialog is open, and waits quietly in the
-background in automatic mode.
-
-### Restarting
-
-LogAI can restart Minecraft after a crash. Some launchers do not start the game directly but
-through a helper of their own that is gone once the game ends, so LogAI strips that helper out
-and rebuilds a command line that stands on its own.
-
-To do that it has to remember how the game was started, and that command line contains your
-Minecraft access token. It is written to `logai/restart-command`, kept owner-only where the
-file system supports it, and deleted as soon as the watcher is done. On Windows that same
-token is already visible in the process list to any local program.
-
-Restarting is skipped when the game ran for less than a minute, so a crash during loading
-cannot turn into a restart loop.
+outlives the copy: once the dialog is closed it waits quietly in the background until the
+file has been pasted, for ten minutes at most.
 
 ### What it does not do
 

@@ -1,18 +1,14 @@
 package dev.mirosys.logai;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-
 
 import dev.mirosys.logai.client.LanguageSupport;
 import dev.mirosys.logai.config.LogAIConfig;
 import dev.mirosys.logai.watchdog.Jdk8;
 import dev.mirosys.logai.watchdog.LauncherDetector;
-import dev.mirosys.logai.watchdog.RestartCommand;
 import dev.mirosys.logai.watchdog.WatchSession;
 import dev.mirosys.logai.watchdog.WatcherLauncher;
 
@@ -25,9 +21,6 @@ import dev.mirosys.logai.watchdog.WatcherLauncher;
  * here may touch Minecraft classes.
  */
 public final class LogAIRuntime {
-	/** restart.log mirrors a whole session's console output; keep only the head. */
-	private static final long RESTART_LOG_KEEP_BYTES = 32 * 1024;
-
 	private static LogAIConfig config;
 	private static Path stateDir;
 	private static Path markerFile;
@@ -61,12 +54,11 @@ public final class LogAIRuntime {
 			config.onSaved(LogAIRuntime::refreshWatchSession);
 			// Every screen from here on speaks the chosen language.
 			LanguageSupport.refresh();
-			applyPendingAutoOpen();
 
 			// Leftovers from the previous session mean nothing to this one.
 			deleteQuietly(markerFile);
 			deleteQuietly(stateDir.resolve("test-crash"));
-			trimRestartLog();
+			forgetRestartFiles();
 
 			startWatcher(gameDir);
 		} catch (Throwable failure) {
@@ -108,23 +100,6 @@ public final class LogAIRuntime {
 		}
 	}
 
-	/**
-	 * The watcher cannot write the JSON config, so it leaves a note instead, which we
-	 * cash in here.
-	 */
-	private static void applyPendingAutoOpen() {
-		Path pending = stateDir.resolve("pending-auto-open");
-
-		if (!Files.exists(pending)) {
-			return;
-		}
-
-		config.autoOpen = true;
-		config.save();
-		deleteQuietly(pending);
-		LogAI.LOGGER.info("Auto-open enabled, as chosen in the crash dialog");
-	}
-
 	private static void startWatcher(Path gameDir) {
 		sessionFile = stateDir.resolve("watch-session.properties");
 
@@ -134,10 +109,6 @@ public final class LogAIRuntime {
 		session.logFile = gameDir.resolve("logs").resolve("latest.log");
 		session.markerFile = markerFile;
 		session.testMarkerFile = stateDir.resolve("test-crash");
-		// One file per process. Two games can overlap - closing one while the next is
-		// already starting - and the watcher deletes this file when it is done with it.
-		// A shared name would have the older watcher delete the younger game's command.
-		session.restartCommandFile = stateDir.resolve("restart-command-" + session.pid);
 		session.reportDir = stateDir.resolve("reports");
 		session.launcher = config.launcherOverride == null || config.launcherOverride.trim().isEmpty()
 				? LauncherDetector.detect(gameDir)
@@ -147,9 +118,6 @@ public final class LogAIRuntime {
 		session.modVersion = modVersion;
 		session.startedAt = System.currentTimeMillis();
 		applySettings(session);
-
-		forgetAbandonedRestartCommands(session.restartCommandFile);
-		captureRestartCommand(session.restartCommandFile);
 
 		try {
 			WatcherLauncher.start(session, sessionFile);
@@ -162,9 +130,6 @@ public final class LogAIRuntime {
 		target.provider = config.provider();
 		// Resolved here: the watcher process has no Minecraft to ask what AUTO means.
 		target.language = LanguageSupport.resolved();
-		target.autoOpen = config.autoOpen;
-		target.autoRestart = config.autoRestart;
-		target.launchLink = config.launchLink == null ? "" : config.launchLink;
 		target.triggerOnCrash = config.triggerOnCrash;
 		target.triggerOnAltF4 = config.triggerOnAltF4;
 		target.triggerOnWindowClose = config.triggerOnWindowClose;
@@ -208,55 +173,23 @@ public final class LogAIRuntime {
 	}
 
 	/**
-	 * Clears out restart commands of games that are long gone. The watcher deletes its
-	 * own when it is finished, but a watcher that was killed leaves one behind, and the
-	 * file holds the full command line - no reason to keep that lying around.
+	 * Clears out what versions up to 0.3.0 kept for restarting the game. One of those files
+	 * held the full command line, access token included - no reason to leave it lying around.
 	 */
-	private static void forgetAbandonedRestartCommands(Path mine) {
-		try (DirectoryStream<Path> files = Files.newDirectoryStream(stateDir, "restart-command-*")) {
+	private static void forgetRestartFiles() {
+		if (!Files.isDirectory(stateDir)) {
+			return;
+		}
+
+		deleteQuietly(stateDir.resolve("restart.log"));
+		deleteQuietly(stateDir.resolve("pending-auto-open"));
+
+		try (DirectoryStream<Path> files = Files.newDirectoryStream(stateDir, "restart-command*")) {
 			for (Path file : files) {
-				if (!file.equals(mine)) {
-					Files.deleteIfExists(file);
-				}
+				deleteQuietly(file);
 			}
 		} catch (IOException | RuntimeException e) {
-			LogAI.LOGGER.debug("Could not clear out old restart commands", e);
-		}
-	}
-
-	/**
-	 * Records the command line so the watcher can restart the game. Asking the OS for it
-	 * takes close to a second on Windows, which does not belong in the game's startup -
-	 * the file is only needed once the game has ended, so this runs in the background.
-	 */
-	private static void captureRestartCommand(Path file) {
-		Thread capture = new Thread(() -> {
-			try {
-				RestartCommand.capture(file);
-			} catch (Exception e) {
-				LogAI.LOGGER.warn("Could not record the restart command, restarting after a crash "
-						+ "will not be offered: {}", e.getMessage());
-			}
-		}, "LogAI-restart-command");
-		capture.setDaemon(true);
-		capture.start();
-	}
-
-	/**
-	 * A restarted game writes its whole console output into restart.log. The head is what
-	 * matters for diagnosing a failed start; the rest is a copy of latest.log.
-	 */
-	private static void trimRestartLog() {
-		Path log = stateDir.resolve("restart.log");
-
-		try {
-			if (Files.exists(log) && Files.size(log) > RESTART_LOG_KEEP_BYTES) {
-				try (FileChannel channel = FileChannel.open(log, StandardOpenOption.WRITE)) {
-					channel.truncate(RESTART_LOG_KEEP_BYTES);
-				}
-			}
-		} catch (IOException e) {
-			LogAI.LOGGER.warn("Could not trim {}", log, e);
+			LogAI.LOGGER.warn("Could not clear out old restart files", e);
 		}
 	}
 

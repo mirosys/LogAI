@@ -26,14 +26,8 @@ public class SetupUpdateScreen extends SetupScreen {
 				Texts.blank(),
 				Texts.emphasis(tr("setup.update.2")),
 				Texts.dim(tr("setup.update.ai") + " ").append(Texts.emphasis(this.config.provider().displayName())),
-				Texts.dim(tr("setup.update.autoopen") + " ").append(onOff(this.config.autoOpen)),
-				Texts.dim(tr("setup.update.autorestart") + " ").append(onOff(this.config.autoRestart)),
 				Texts.blank(),
 				Texts.warn(tr("setup.update.question")));
-	}
-
-	private static Component onOff(boolean value) {
-		return Texts.emphasis(tr(value ? "common.on" : "common.off"));
 	}
 
 	@Override

@@ -50,16 +50,6 @@ public final class Jdk8 {
 
 	// ---------------------------------------------------------------- strings
 
-	public static String repeat(String text, int times) {
-		StringBuilder out = new StringBuilder(text.length() * Math.max(0, times));
-
-		for (int i = 0; i < times; i++) {
-			out.append(text);
-		}
-
-		return out.toString();
-	}
-
 	/** Splits on line breaks the way {@code String.lines()} does, without the stream. */
 	public static List<String> lines(String text) {
 		return Arrays.asList(text.split("\r\n|\r|\n", -1));
@@ -127,7 +117,7 @@ public final class Jdk8 {
 				return String.valueOf(maybe.get());
 			}
 		} catch (Exception | NoClassDefFoundError ignored) {
-			// Fall through to the home directory, which is always right enough to restart.
+			// Fall through to the home directory, which is right enough to start the watcher with.
 		}
 
 		return Paths.get(System.getProperty("java.home"), "bin",
@@ -198,50 +188,6 @@ public final class Jdk8 {
 			return Os.isWindows()
 					? output.contains(String.valueOf(pid))
 					: process.exitValue() == 0;
-		} catch (IOException | InterruptedException | RuntimeException e) {
-			return false;
-		}
-	}
-
-	/** Whether any process is running this exact binary. */
-	public static boolean anyProcessRunning(String binary) {
-		try {
-			Object all = PROCESS_HANDLE.getMethod("allProcesses").invoke(null);
-			java.util.stream.Stream<?> processes = (java.util.stream.Stream<?>) all;
-
-			return processes.anyMatch(process -> {
-				try {
-					Object info = process.getClass().getMethod("info").invoke(process);
-					Optional<?> command = (Optional<?>) info.getClass().getMethod("command")
-							.invoke(info);
-					return command.isPresent() && binary.equalsIgnoreCase(String.valueOf(command.get()));
-				} catch (Exception | NoClassDefFoundError ignored) {
-					return false;
-				}
-			});
-		} catch (Exception | NoClassDefFoundError ignored) {
-			return anyProcessRunningByListing(binary);
-		}
-	}
-
-	private static boolean anyProcessRunningByListing(String binary) {
-		try {
-			ProcessBuilder builder = Os.isWindows()
-					? new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive",
-							"-Command", "Get-CimInstance Win32_Process | "
-									+ "ForEach-Object { $_.ExecutablePath }")
-					: new ProcessBuilder("ps", "-eo", "args=");
-			builder.redirectErrorStream(true);
-
-			Process process = builder.start();
-			String output;
-
-			try (InputStream in = process.getInputStream()) {
-				output = new String(readAllBytes(in), StandardCharsets.UTF_8);
-			}
-
-			process.waitFor();
-			return output.toLowerCase().contains(binary.toLowerCase());
 		} catch (IOException | InterruptedException | RuntimeException e) {
 			return false;
 		}

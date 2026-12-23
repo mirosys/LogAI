@@ -14,13 +14,11 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -47,41 +45,25 @@ public final class CrashDialog {
 	private CrashDialog() {
 	}
 
-	/** What the user ticked in the window. */
-	public static final class Choice {
-		private final boolean alwaysAuto;
-		private final boolean restart;
-
-		public Choice(boolean alwaysAuto, boolean restart) {
-			this.alwaysAuto = alwaysAuto;
-			this.restart = restart;
-		}
-
-		public boolean alwaysAuto() {
-			return alwaysAuto;
-		}
-
-		public boolean restart() {
-			return restart;
-		}
-
-		static final Choice NOTHING = new Choice(false, false);
-	}
-
-	public static Choice show(WatchSession session, CrashEvidence evidence, Path report,
-			LocalDateTime crashedAt, boolean copiedAsFile, boolean canRestart) {
+	/**
+	 * Blocks until the window is closed.
+	 *
+	 * @return whether the player asked for the report, by opening the AI or copying it
+	 */
+	public static boolean show(WatchSession session, CrashEvidence evidence, Path report,
+			LocalDateTime crashedAt, boolean copiedAsFile) {
 		if (GraphicsEnvironment.isHeadless()) {
 			// No screen, nothing to show. The report is on disk regardless.
 			System.out.println(tr("dialog.headless", report));
-			return Choice.NOTHING;
+			return false;
 		}
 
-		Choice[] choice = { Choice.NOTHING };
+		AtomicBoolean wanted = new AtomicBoolean();
 		CountDownLatch closed = new CountDownLatch(1);
 
 		SwingUtilities.invokeLater(() -> {
 			try {
-				buildDialog(session, evidence, report, crashedAt, copiedAsFile, canRestart, choice, closed);
+				buildDialog(session, evidence, report, crashedAt, copiedAsFile, wanted, closed);
 			} catch (Throwable failure) {
 				// No window, no waiting: the report is on disk regardless.
 				System.err.println("LogAI: could not show the crash dialog: " + failure);
@@ -95,11 +77,11 @@ public final class CrashDialog {
 			Thread.currentThread().interrupt();
 		}
 
-		return choice[0];
+		return wanted.get();
 	}
 
 	private static void buildDialog(WatchSession session, CrashEvidence evidence, Path report,
-			LocalDateTime crashedAt, boolean copiedAsFile, boolean canRestart, Choice[] choice,
+			LocalDateTime crashedAt, boolean copiedAsFile, AtomicBoolean wanted,
 			CountDownLatch closed) {
 		applySystemLookAndFeel();
 
@@ -123,40 +105,23 @@ public final class CrashDialog {
 				+ "<br><br><span style='color:#666'>" + escape(tr("dialog.saved", report))
 				+ "</span></body></html>"), BorderLayout.CENTER);
 
-		JCheckBox always = new JCheckBox(tr("dialog.always"));
-		always.setAlignmentX(JPanel.LEFT_ALIGNMENT);
-
-		JCheckBox restart = new JCheckBox(tr("dialog.restart"), canRestart && session.autoRestart);
-		restart.setAlignmentX(JPanel.LEFT_ALIGNMENT);
-
-		if (!canRestart) {
-			restart.setEnabled(false);
-			restart.setText(tr("dialog.restart.unavailable"));
-		}
-
 		JButton open = new JButton(tr("dialog.open", ai));
 		JButton copyOnly = new JButton(tr("dialog.copy"));
 		JButton ignore = new JButton(tr("dialog.ignore"));
 
-		Runnable finish = () -> {
-			choice[0] = new Choice(always.isSelected(), restart.isEnabled() && restart.isSelected());
-			dialog.dispose();
-		};
-
 		open.addActionListener(event -> {
 			// Close first, then open: this window is always on top and would take the
 			// focus away from the browser otherwise.
-			finish.run();
+			wanted.set(true);
+			dialog.dispose();
 			UriOpener.open(session.provider.newChatUrl());
 		});
-		copyOnly.addActionListener(event -> finish.run());
-		ignore.addActionListener(event -> finish.run());
+		copyOnly.addActionListener(event -> {
+			wanted.set(true);
+			dialog.dispose();
+		});
+		ignore.addActionListener(event -> dialog.dispose());
 		dialog.addWindowListener(new WindowAdapter() {
-			@Override
-			public void windowClosing(WindowEvent event) {
-				finish.run();
-			}
-
 			@Override
 			public void windowClosed(WindowEvent event) {
 				closed.countDown();
@@ -164,7 +129,6 @@ public final class CrashDialog {
 		});
 
 		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-		buttons.setAlignmentX(JPanel.LEFT_ALIGNMENT);
 		buttons.add(ignore);
 		buttons.add(copyOnly);
 		buttons.add(open);
@@ -174,13 +138,7 @@ public final class CrashDialog {
 		// otherwise trigger the default button before anyone has read a word.
 		armAfterDelay(open, copyOnly, ignore);
 
-		JPanel bottom = new JPanel();
-		bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
-		bottom.add(restart);
-		bottom.add(always);
-		bottom.add(Box.createVerticalStrut(10));
-		bottom.add(buttons);
-		content.add(bottom, BorderLayout.SOUTH);
+		content.add(buttons, BorderLayout.SOUTH);
 
 		dialog.setContentPane(content);
 		dialog.pack();

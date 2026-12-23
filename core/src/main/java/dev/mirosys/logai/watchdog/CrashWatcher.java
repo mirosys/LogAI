@@ -36,6 +36,7 @@ public final class CrashWatcher {
 
 		Path sessionFile = Paths.get(args[0]);
 		WatchSession session;
+		boolean reportWanted = false;
 
 		try {
 			session = WatchSession.read(sessionFile);
@@ -63,7 +64,7 @@ public final class CrashWatcher {
 			ShutdownKind kind = effectiveKind(session, scan);
 
 			if (wantsReport(session, kind)) {
-				handleCrash(session, kind, processEndMillis, scan);
+				reportWanted = handleCrash(session, kind, processEndMillis, scan);
 			}
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
@@ -72,6 +73,11 @@ public final class CrashWatcher {
 			e.printStackTrace();
 		} finally {
 			cleanUp(sessionFile, session);
+		}
+
+		if (reportWanted) {
+			// After the clean-up, so a game started in the meantime keeps its own files.
+			ClipboardHelper.holdWhileNeeded();
 		}
 
 		// Also ends the AWT thread, which would otherwise keep the JVM around.
@@ -129,7 +135,8 @@ public final class CrashWatcher {
 		}
 	}
 
-	private static void handleCrash(WatchSession session, ShutdownKind kind, long processEndMillis,
+	/** @return whether the player wants the report, rather than having dismissed it */
+	private static boolean handleCrash(WatchSession session, ShutdownKind kind, long processEndMillis,
 			LogScan scan) throws IOException {
 		LocalDateTime crashedAt = LocalDateTime.now();
 
@@ -139,44 +146,8 @@ public final class CrashWatcher {
 		Path report = ReportBuilder.build(session, evidence, crashedAt);
 
 		boolean copiedAsFile = ClipboardHelper.copyAsFile(report);
-		Restarter restarter = new Restarter(session);
-		boolean canRestart = restarter.possible(processEndMillis);
 
-		if (session.autoOpen) {
-			// Automatic means automatic: no window that would sit in front of the browser
-			// and take its focus. What to do is in the settings.
-			UriOpener.open(session.provider.newChatUrl());
-
-			if (session.autoRestart && canRestart) {
-				restarter.restart();
-			}
-
-			ClipboardHelper.holdWhileNeeded();
-			return;
-		}
-
-		CrashDialog.Choice choice = CrashDialog.show(session, evidence, report, crashedAt,
-				copiedAsFile, canRestart);
-
-		if (choice.alwaysAuto()) {
-			rememberAutoOpen(session);
-		}
-
-		if (choice.restart()) {
-			restarter.restart();
-		}
-	}
-
-	/**
-	 * The watcher cannot write the mod's JSON config (no Gson on the classpath), so it
-	 * leaves a note that the mod picks up on the next start.
-	 */
-	private static void rememberAutoOpen(WatchSession session) {
-		try {
-			Jdk8.writeText(session.markerFile.resolveSibling("pending-auto-open"), "true");
-		} catch (IOException e) {
-			System.err.println("LogAI watcher: could not store the auto-open choice: " + e);
-		}
+		return CrashDialog.show(session, evidence, report, crashedAt, copiedAsFile);
 	}
 
 	private static void cleanUp(Path sessionFile, WatchSession session) {
@@ -185,8 +156,6 @@ public final class CrashWatcher {
 		if (session != null) {
 			deleteQuietly(session.markerFile);
 			deleteQuietly(session.testMarkerFile);
-			// Contains the access token, so it goes as early as possible.
-			deleteQuietly(session.restartCommandFile);
 		}
 	}
 
