@@ -58,4 +58,9 @@ public final class Platform {
 		List<Path> origins = container.getOrigin().getPaths();
 		return origins.isEmpty() ? null : origins.get(0).toAbsolutePath();
 	}
+
+	/** Ends the game on the spot, skipping every orderly shutdown. For the test crash. */
+	public static void halt() {
+		Runtime.getRuntime().halt(1);
+	}
 }

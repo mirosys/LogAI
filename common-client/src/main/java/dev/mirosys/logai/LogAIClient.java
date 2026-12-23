@@ -37,6 +37,10 @@ public final class LogAIClient implements ClientModInitializer {
 	/** What InputConstants returns for a key name it does not know. */
 	private static final int UNKNOWN_KEY = InputConstants.UNKNOWN.getValue();
 
+	private static int f4 = UNKNOWN_KEY;
+	private static int leftAlt = UNKNOWN_KEY;
+	private static int rightAlt = UNKNOWN_KEY;
+
 	private static long altF4SeenAt;
 	/** Keeps the setup from reappearing right after it was closed. */
 	private static boolean setupShown;
@@ -94,8 +98,9 @@ public final class LogAIClient implements ClientModInitializer {
 		}
 
 		// This is as far as it goes: the X button and "End task" send the same message.
-		// Only Alt+F4 gave itself away earlier - provided the game was still responding.
-		boolean recentAltF4 = altF4SeenAt > 0
+		// Only Alt+F4 gives itself away, by the keys. Minecraft can stop before the next
+		// tick has a chance to see them, so they are looked at once more right here.
+		boolean recentAltF4 = altF4Down() || altF4SeenAt > 0
 				&& System.currentTimeMillis() - altF4SeenAt <= ALT_F4_MEMORY_MILLIS;
 
 		return recentAltF4 ? ShutdownKind.ALT_F4 : ShutdownKind.WINDOW_CLOSE;
@@ -108,9 +113,9 @@ public final class LogAIClient implements ClientModInitializer {
 	 * honest.
 	 */
 	private static void registerAltF4Watch() {
-		int f4 = keyCode("key.keyboard.f4");
-		int leftAlt = keyCode("key.keyboard.left.alt");
-		int rightAlt = keyCode("key.keyboard.right.alt");
+		f4 = keyCode("key.keyboard.f4");
+		leftAlt = keyCode("key.keyboard.left.alt");
+		rightAlt = keyCode("key.keyboard.right.alt");
 
 		if (f4 == UNKNOWN_KEY || (leftAlt == UNKNOWN_KEY && rightAlt == UNKNOWN_KEY)) {
 			// Without the keys there is nothing to watch. A force-close then simply stays
@@ -121,12 +126,18 @@ public final class LogAIClient implements ClientModInitializer {
 		}
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			boolean alt = isDown(leftAlt) || isDown(rightAlt);
-
-			if (alt && Keyboard.isDown(f4)) {
+			if (altF4Down()) {
 				altF4SeenAt = System.currentTimeMillis();
 			}
 		});
+	}
+
+	private static boolean altF4Down() {
+		try {
+			return isDown(f4) && (isDown(leftAlt) || isDown(rightAlt));
+		} catch (RuntimeException windowGone) {
+			return false;
+		}
 	}
 
 	private static boolean isDown(int keyCode) {
@@ -166,16 +177,19 @@ public final class LogAIClient implements ClientModInitializer {
 	 */
 	private static void registerSetupScreen() {
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+			if (!(screen instanceof TitleScreen)) {
+				return;
+			}
+
+			LogAIRuntime.followGameLanguage();
 			LogAIConfig config = LogAIRuntime.config();
 
 			if (setupShown || !config.needsSetup(LogAIRuntime.modVersion())) {
 				return;
 			}
 
-			if (screen instanceof TitleScreen) {
-				setupShown = true;
-				dev.mirosys.logai.client.Screens.open(firstScreen(config, screen));
-			}
+			setupShown = true;
+			dev.mirosys.logai.client.Screens.open(firstScreen(config, screen));
 		});
 	}
 }

@@ -45,6 +45,7 @@ def writeModVersion = tasks.register('writeModVersion') {
 /** The mod's version, written out by the build. */
 public final class ModVersion {
 \tpublic static final String VERSION = "${project.version}";
+\tpublic static final String MINECRAFT = "[${project.minecraft_version}]";
 
 \tprivate ModVersion() {
 \t}

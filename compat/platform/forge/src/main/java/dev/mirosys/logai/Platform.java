@@ -2,16 +2,17 @@ package dev.mirosys.logai;
 
 import java.nio.file.Path;
 
+import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.ModContainer;
 
 import dev.mirosys.logai.legacy.ModVersion;
 
 /**
  * What the mod needs from the thing that loaded it, on Forge.
  *
- * <p>Forge knows where the settings go and nothing more that is useful here: the game
- * directory is that folder's parent, and the mod's own jar is found from its class
- * instead, the same fallback a development environment uses.
+ * <p>Forge does not name the game directory outright, but the settings folder is always
+ * right inside it.
  */
 public final class Platform {
 	private Platform() {
@@ -40,8 +41,23 @@ public final class Platform {
 		return "Forge " + net.minecraftforge.common.ForgeVersion.getVersion();
 	}
 
-	/** Nothing to go on here; the caller falls back to this class's own location. */
+	/** The mod's own jar, or null if Forge does not list the mod yet. */
 	public static Path ownJar() {
-		return null;
+		ModContainer container = Loader.instance().getIndexedModList().get(LogAI.MOD_ID);
+
+		if (container == null || container.getSource() == null) {
+			return null;
+		}
+
+		return container.getSource().toPath().toAbsolutePath();
+	}
+
+	/**
+	 * Ends the game on the spot, skipping every orderly shutdown. For the test crash.
+	 *
+	 * <p>Forge intercepts a mod that calls halt() itself and throws instead.
+	 */
+	public static void halt() {
+		FMLCommonHandler.instance().exitJava(1, true);
 	}
 }

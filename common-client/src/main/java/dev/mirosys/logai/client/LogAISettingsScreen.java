@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import dev.mirosys.logai.LogAIRuntime;
+import dev.mirosys.logai.Platform;
 import dev.mirosys.logai.config.LogAIConfig;
 import dev.mirosys.logai.watchdog.UriOpener;
 
@@ -149,7 +150,7 @@ public class LogAISettingsScreen extends PaintedScreen {
 					// like a real hard crash.
 					this.config.save();
 					LogAIRuntime.markTestCrash();
-					Runtime.getRuntime().halt(1);
+					Platform.halt();
 				})
 				.bounds(left, top + this.layout.testRow() * rowHeight, WIDTH, 20)
 				.build());

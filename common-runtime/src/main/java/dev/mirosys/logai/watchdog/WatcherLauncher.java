@@ -17,6 +17,13 @@ import dev.mirosys.logai.Platform;
  * side and the watcher side meet.
  */
 public final class WatcherLauncher {
+	/**
+	 * Named rather than referred to, so that the game itself never loads it. It ends its
+	 * own process with System.exit, and Forge prints a page of warnings about any class
+	 * it sees doing that.
+	 */
+	private static final String WATCHER_CLASS = "dev.mirosys.logai.watchdog.CrashWatcher";
+
 	private WatcherLauncher() {
 	}
 
@@ -34,7 +41,7 @@ public final class WatcherLauncher {
 				findJavaBinary().toString(),
 				"-Xmx64M",
 				"-cp", classpath.toString(),
-				CrashWatcher.class.getName(),
+				WATCHER_CLASS,
 				sessionFile.toAbsolutePath().toString());
 
 		ProcessBuilder builder = new ProcessBuilder(command);
@@ -85,7 +92,7 @@ public final class WatcherLauncher {
 		}
 
 		try {
-			java.security.CodeSource source = CrashWatcher.class.getProtectionDomain().getCodeSource();
+			java.security.CodeSource source = WatcherLauncher.class.getProtectionDomain().getCodeSource();
 
 			if (source != null && source.getLocation() != null) {
 				return new File(source.getLocation().toURI()).toPath().toAbsolutePath();

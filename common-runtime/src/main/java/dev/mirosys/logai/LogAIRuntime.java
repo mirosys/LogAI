@@ -172,6 +172,21 @@ public final class LogAIRuntime {
 	}
 
 	/**
+	 * Catches up with the language Minecraft is set to.
+	 *
+	 * <p>The mod starts before there is a game to ask, so until then "Automatic" can only
+	 * go by the system's language. Called whenever the title screen is up, which also
+	 * covers someone changing the language in between.
+	 */
+	public static void followGameLanguage() {
+		LanguageSupport.refresh();
+
+		if (session != null && session.language != LanguageSupport.resolved()) {
+			refreshWatchSession();
+		}
+	}
+
+	/**
 	 * Writes the changed settings out for the watcher that is already running.
 	 *
 	 * <p>Without this every change would only take effect on the next game start: the
@@ -252,5 +267,4 @@ public final class LogAIRuntime {
 			LogAI.LOGGER.warn("Could not remove {}", path, e);
 		}
 	}
-
 }

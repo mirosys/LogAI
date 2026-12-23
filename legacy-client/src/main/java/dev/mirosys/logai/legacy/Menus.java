@@ -1,6 +1,7 @@
 package dev.mirosys.logai.legacy;
 
 import dev.mirosys.logai.LogAIRuntime;
+import dev.mirosys.logai.Platform;
 import dev.mirosys.logai.client.LanguageSupport;
 import dev.mirosys.logai.config.AiProvider;
 import dev.mirosys.logai.config.Language;
@@ -27,15 +28,27 @@ public final class Menus {
 
 	// ------------------------------------------------------------------ setup
 
+	/**
+	 * Where the setup starts. The language is only worth asking about when Minecraft is
+	 * set to one LogAI does not speak; everyone else is already answered by Automatic.
+	 */
+	public static Menu firstScreen() {
+		if (config().setupCompletedBefore()) {
+			return setupUpdate();
+		}
+
+		return LanguageSupport.minecraftLanguageIsCovered() ? setupIntro() : language(true);
+	}
+
 	/** Shown once, the first time the game starts with LogAI in it. */
 	public static Menu setupIntro() {
 		return Menu.titled("LogAI  -  " + tr("common.brand.by"))
-				.say(tr("setup.intro.1"), tr("setup.intro.2"))
+				.say(tr("setup.intro.1"))
 				.blank()
-				.say(tr("setup.intro.3"), tr("setup.intro.4"))
+				.say(tr("setup.intro.2") + " " + tr("setup.intro.3"))
 				.blank()
-				.say(tr("setup.intro.5"), tr("setup.intro.6"))
-				.row(tr("settings.ai"), new Runnable() {
+				.say(tr("setup.intro.4") + " " + tr("setup.intro.5"))
+				.row(tr("language.continue"), new Runnable() {
 					@Override
 					public void run() {
 						LegacyScreens.open(aiChooser(true));
@@ -47,8 +60,9 @@ public final class Menus {
 	/** Shown when the mod has been set up before but has grown something new since. */
 	public static Menu setupUpdate() {
 		return Menu.titled(tr("setup.update.title"))
-				.say(tr("setup.update.1"), tr("setup.update.2"))
+				.say(tr("setup.update.1", LogAIRuntime.modVersion()))
 				.blank()
+				.say(tr("setup.update.2"))
 				.say(tr("setup.update.ai") + "  " + config().provider().displayName(),
 						tr("setup.update.autoopen") + "  " + onOff(config().autoOpen),
 						tr("setup.update.autorestart") + "  " + onOff(config().autoRestart))
@@ -75,14 +89,41 @@ public final class Menus {
 		final AiProvider provider = config().provider();
 
 		return Menu.titled(tr("setup.signin.title"))
-				.say(tr("setup.signin.opened.1"), tr("setup.signin.opened.2"),
-						tr("setup.signin.opened.3"))
-				.blank()
-				.say(tr("setup.signin.picked", provider.displayName()))
+				.say(tr("setup.signin.picked") + " " + provider.displayName())
 				.blank()
 				.say(tr("setup.signin.warning"), tr("setup.signin.warning.2"))
 				.blank()
 				.say(tr("setup.signin.ask"))
+				.row(tr("setup.signin.no"), new Runnable() {
+					@Override
+					public void run() {
+						UriOpener.open(provider.loginUrl());
+						LegacyScreens.open(loginPageOpened());
+					}
+				})
+				.row(tr("setup.signin.yes"), new Runnable() {
+					@Override
+					public void run() {
+						LegacyScreens.open(triggers(true));
+					}
+				})
+				.back(new Runnable() {
+					@Override
+					public void run() {
+						LegacyScreens.open(aiChooser(true));
+					}
+				})
+				.build();
+	}
+
+	/** Waits for the player to come back from the browser. */
+	private static Menu loginPageOpened() {
+		final AiProvider provider = config().provider();
+
+		return Menu.titled(tr("setup.signin.title"))
+				.say(tr("setup.signin.opened.1", provider.displayName()))
+				.blank()
+				.say(tr("setup.signin.opened.2"), tr("setup.signin.opened.3"))
 				.row(tr("setup.signin.open.again"), new Runnable() {
 					@Override
 					public void run() {
@@ -90,12 +131,6 @@ public final class Menus {
 					}
 				})
 				.row(tr("setup.signin.done"), new Runnable() {
-					@Override
-					public void run() {
-						LegacyScreens.open(triggers(true));
-					}
-				})
-				.row(tr("setup.signin.no"), new Runnable() {
 					@Override
 					public void run() {
 						LegacyScreens.open(triggers(true));
@@ -113,7 +148,7 @@ public final class Menus {
 	 *                    player goes next
 	 */
 	public static Menu aiChooser(final boolean duringSetup) {
-		Menu.Builder menu = Menu.titled(tr("settings.ai.title"))
+		Menu.Builder menu = Menu.titled(tr(duringSetup ? "setup.intro.6" : "settings.ai.title"))
 				.say(tr("settings.ai.body.1"))
 				.blank()
 				.say(tr("settings.ai.body.2"), tr("settings.ai.body.3"));
@@ -126,12 +161,7 @@ public final class Menus {
 							config().setProvider(provider);
 							config().save();
 
-							if (duringSetup) {
-								UriOpener.open(provider.loginUrl());
-								LegacyScreens.open(signIn());
-							} else {
-								LegacyScreens.open(settings());
-							}
+							LegacyScreens.open(duringSetup ? signIn() : settings());
 						}
 					});
 		}
@@ -149,7 +179,6 @@ public final class Menus {
 
 		Menu.Builder menu = Menu.titled(tr("triggers.title"))
 				.say(tr("triggers.intro"))
-				.note(tr("triggers.footer.1"), tr("triggers.footer.2"), tr("triggers.footer.3"))
 				.row(new Menu.Row() {
 					@Override
 					public String label() {
@@ -196,6 +225,7 @@ public final class Menus {
 				});
 
 		if (duringSetup) {
+			menu.note(tr("triggers.footer.1"), tr("triggers.footer.button"));
 			menu.row(tr("triggers.finish"), new Runnable() {
 				@Override
 				public void run() {
@@ -213,9 +243,9 @@ public final class Menus {
 	/** The language the report asks the AI to answer in. */
 	public static Menu language(final boolean duringSetup) {
 		Menu.Builder menu = Menu.titled(tr("language.title"))
-				.say(tr("language.body.1"), tr("language.body.2"))
-				.blank()
-				.say(tr("language.body.3"), tr("language.body.4"));
+				// Kept short: every line here is a language less on the page.
+				.say(tr("language.body.1"),
+						tr("language.body.2") + " " + tr("language.body.3"));
 
 		menu.row(label(tr("language.auto"), LanguageSupport.chosen() == Language.AUTO),
 				pick(Language.AUTO, duringSetup));
@@ -331,7 +361,7 @@ public final class Menus {
 						// exactly like a real hard crash.
 						config.save();
 						LogAIRuntime.markTestCrash();
-						Runtime.getRuntime().halt(1);
+						Platform.halt();
 					}
 				})
 				.row(tr("common.done"), new Runnable() {
@@ -370,7 +400,7 @@ public final class Menus {
 
 	/** Marks the entry that is currently in force. */
 	private static String label(String name, boolean current) {
-		return current ? name + "  <" + tr("common.current") + ">" : name;
+		return current ? name + "  " + tr("common.current") : name;
 	}
 
 	private static String currentLanguageName() {
