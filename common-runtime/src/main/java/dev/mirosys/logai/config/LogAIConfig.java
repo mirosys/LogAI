@@ -10,6 +10,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonSyntaxException;
 
 import dev.mirosys.logai.LogAI;
+import dev.mirosys.logai.watchdog.Jdk8;
 
 /**
  * The mod's settings, stored as {@code config/logai.json}.
@@ -60,7 +61,7 @@ public final class LogAIConfig {
 
 	/** Whether the setup has ever been completed. */
 	public boolean setupCompletedBefore() {
-		return setupVersion != null && !setupVersion.isBlank();
+		return setupVersion != null && !setupVersion.trim().isEmpty();
 	}
 
 	/**
@@ -81,7 +82,7 @@ public final class LogAIConfig {
 
 		if (Files.isReadable(file)) {
 			try {
-				config = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), LogAIConfig.class);
+				config = GSON.fromJson(Jdk8.readText(file, StandardCharsets.UTF_8), LogAIConfig.class);
 			} catch (IOException | JsonSyntaxException e) {
 				LogAI.LOGGER.warn("Could not read {}, falling back to defaults", file, e);
 			}
@@ -99,7 +100,7 @@ public final class LogAIConfig {
 		if (file != null) {
 			try {
 				Files.createDirectories(file.getParent());
-				Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
+				Jdk8.writeText(file, GSON.toJson(this), StandardCharsets.UTF_8);
 			} catch (IOException e) {
 				LogAI.LOGGER.warn("Could not save {}", file, e);
 			}

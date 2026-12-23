@@ -26,6 +26,6 @@ include 'core'
 
 // One module per Minecraft version. They all build the same sources; only the
 // properties next to each build file differ.
-['1.21.5', '1.21.8', '1.21.11', '26.1.2', '26.2', '26.3', '26.4.1'].each { minecraft ->
+['1.8.9-fabric', '1.8.9-forge', '1.12.2-fabric', '1.21.5', '1.21.8', '1.21.11', '26.1.2', '26.2', '26.3', '26.4.1'].each { minecraft ->
 	include ":versions:$minecraft"
 }

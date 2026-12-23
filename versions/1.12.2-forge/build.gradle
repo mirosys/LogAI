@@ -1,0 +1,112 @@
+// Forge on a Minecraft from 2015. The current ForgeGradle stopped supporting these
+// versions long ago; Essential's fork of Architectury Loom still builds them, and runs
+// on a current Gradle and JDK.
+buildscript {
+	repositories {
+		maven { url = 'https://repo.essential.gg/repository/maven-public' }
+		maven { url = 'https://maven.fabricmc.net/' }
+		maven { url = 'https://maven.architectury.dev/' }
+		maven { url = 'https://maven.minecraftforge.net/' }
+		mavenCentral()
+		gradlePluginPortal()
+	}
+
+	dependencies {
+		classpath "gg.essential:architectury-loom:${loom_version}"
+
+		// Forge 1.8.9 ships libraries packed with pack200, which Java dropped in 14.
+		// Loom looks for an implementation of its own interface through the service
+		// loader, and this is the one that answers.
+		classpath 'dev.architectury:architectury-pack200:0.1.3'
+	}
+}
+
+// Forge for 1.12.2 publishes its development jar as "userdev3", while Loom asks for
+// "userdev" and offers no way to change that. The file itself is the right one, so the
+// pieces are fetched once and laid out under the names Loom looks for. This happens
+// while the build is being configured, because that is when Loom resolves them - a task
+// would be too late. Once the module answers from here, its other artifacts have to be
+// here too, which is why the universal jar comes along.
+def forgeRepo = layout.buildDirectory.get().asFile.toPath().resolve('forge-repo')
+def forgeDir = forgeRepo.resolve("net/minecraftforge/forge/${project.forge_version}")
+def remote = 'https://maven.minecraftforge.net/net/minecraftforge/forge/' +
+		"${project.forge_version}/forge-${project.forge_version}-"
+
+// What Loom asks for -> what Forge actually published under.
+['userdev': 'userdev3', 'universal': 'universal', 'installer': 'installer'].each { wanted, published ->
+	def file = forgeDir.resolve("forge-${project.forge_version}-${wanted}.jar")
+
+	if (!java.nio.file.Files.exists(file)) {
+		java.nio.file.Files.createDirectories(forgeDir)
+		logger.lifecycle("LogAI: fetching Forge ${project.forge_version} ${published}")
+		file.toFile().withOutputStream { out ->
+			new URL(remote + published + '.jar').withInputStream { out << it }
+		}
+	}
+}
+
+forgeDir.resolve("forge-${project.forge_version}.pom").toFile().text = """\
+<project>
+	<modelVersion>4.0.0</modelVersion>
+	<groupId>net.minecraftforge</groupId>
+	<artifactId>forge</artifactId>
+	<version>${project.forge_version}</version>
+	<packaging>jar</packaging>
+</project>
+"""
+
+repositories {
+	maven {
+		name = 'Forge, renamed'
+		url = forgeRepo.toUri()
+		metadataSources {
+			mavenPom()
+			artifact()
+		}
+	}
+
+	maven {
+		name = 'Legacy Fabric'
+		url = 'https://repo.legacyfabric.net/repository/legacyfabric/'
+	}
+
+	maven {
+		url = 'https://maven.minecraftforge.net/'
+
+		// The MCP mappings are a bare zip with no pom beside it, so Gradle has to be
+		// allowed to go by the file alone.
+		metadataSources {
+			mavenPom()
+			artifact()
+		}
+	}
+}
+
+apply plugin: 'gg.essential.loom'
+
+loom {
+	// Loom remaps through Fabric's intermediary even on Forge, and fabricmc.net has none
+	// for a Minecraft this old. Legacy Fabric does.
+	intermediaryUrl = 'https://repo.legacyfabric.net/repository/legacyfabric/net/legacyfabric/intermediary/%1$s/intermediary-%1$s-v2.jar'
+
+	forge {
+		// Forge 1.8.9 ships libraries packed with pack200, which Java dropped in 14.
+		// Loom has no implementation of its own and asks to be handed one.
+		pack200Provider = new dev.architectury.pack200.java.Pack200Adapter()
+	}
+}
+
+java {
+	toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings "de.oceanlabs.mcp:mcp_stable:${project.mcp_version}@zip"
+	forge "net.minecraftforge:forge:${project.forge_version}"
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 8
+	options.encoding = 'UTF-8'
+}

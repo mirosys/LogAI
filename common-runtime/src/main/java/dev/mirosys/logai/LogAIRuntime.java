@@ -11,6 +11,7 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import dev.mirosys.logai.client.LanguageSupport;
 import dev.mirosys.logai.config.LogAIConfig;
+import dev.mirosys.logai.watchdog.Jdk8;
 import dev.mirosys.logai.watchdog.LauncherDetector;
 import dev.mirosys.logai.watchdog.RestartCommand;
 import dev.mirosys.logai.watchdog.WatchSession;
@@ -103,7 +104,7 @@ public final class LogAIRuntime {
 	public static void markTestCrash() {
 		try {
 			Files.createDirectories(stateDir);
-			Files.writeString(stateDir.resolve("test-crash"), Long.toString(System.currentTimeMillis()));
+			Jdk8.writeText(stateDir.resolve("test-crash"), Long.toString(System.currentTimeMillis()));
 		} catch (IOException e) {
 			LogAI.LOGGER.warn("Could not write the test-crash marker", e);
 		}
@@ -130,7 +131,7 @@ public final class LogAIRuntime {
 		sessionFile = stateDir.resolve("watch-session.properties");
 
 		session = new WatchSession();
-		session.pid = ProcessHandle.current().pid();
+		session.pid = Jdk8.currentPid();
 		session.gameDir = gameDir;
 		session.logFile = gameDir.resolve("logs").resolve("latest.log");
 		session.markerFile = markerFile;
@@ -140,7 +141,7 @@ public final class LogAIRuntime {
 		// A shared name would have the older watcher delete the younger game's command.
 		session.restartCommandFile = stateDir.resolve("restart-command-" + session.pid);
 		session.reportDir = stateDir.resolve("reports");
-		session.launcher = config.launcherOverride == null || config.launcherOverride.isBlank()
+		session.launcher = config.launcherOverride == null || config.launcherOverride.trim().isEmpty()
 				? LauncherDetector.detect(gameDir)
 				: config.launcherOverride;
 		session.minecraftVersion = versionOf("minecraft");

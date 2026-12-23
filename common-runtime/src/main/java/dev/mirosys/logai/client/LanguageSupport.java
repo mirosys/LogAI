@@ -1,7 +1,5 @@
 package dev.mirosys.logai.client;
 
-import net.minecraft.client.Minecraft;
-
 import dev.mirosys.logai.LogAIRuntime;
 import dev.mirosys.logai.config.Language;
 import dev.mirosys.logai.config.Strings;
@@ -46,7 +44,7 @@ public final class LanguageSupport {
 	 */
 	public static boolean minecraftLanguageIsCovered() {
 		try {
-			return Language.matching(Minecraft.getInstance().getLanguageManager().getSelected()) != null;
+			return Language.matching(GameLanguage.code()) != null;
 		} catch (Exception ignored) {
 			return false;
 		}
@@ -54,7 +52,7 @@ public final class LanguageSupport {
 
 	private static Language ofMinecraft() {
 		try {
-			return Language.byLocale(Minecraft.getInstance().getLanguageManager().getSelected());
+			return Language.byLocale(GameLanguage.code());
 		} catch (Exception ignored) {
 			// Too early, or no client at all: the system's language is the next best guess.
 			return Language.ofSystem();

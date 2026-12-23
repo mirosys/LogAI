@@ -1,0 +1,89 @@
+// Shared build logic for the Legacy Fabric versions of the mod - the Fabric loader on a
+// Minecraft from before Fabric existed.
+//
+// Mojang published no mappings for 1.8.9 and 1.12.2, so the names come from Legacy
+// Fabric's yarn, which is a different set from the Mojang names the newer versions use.
+// That is why these versions have their own screens and their own entrypoint, while
+// everything beneath - the watcher, the report, the dialog, the translations and the
+// settings themselves - is the same code as everywhere else.
+evaluationDependsOn(':core')
+
+version = "${rootProject.mod_version}+${project.minecraft_version}-fabric"
+group = rootProject.maven_group
+
+base {
+	archivesName = rootProject.archives_base_name
+}
+
+java {
+	// Loom itself needs a current JDK; the mod is still compiled for Java 8 below.
+	toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+repositories {
+	maven {
+		name = 'Legacy Fabric'
+		url = 'https://repo.legacyfabric.net/repository/legacyfabric/'
+	}
+}
+
+loom {
+	// Loom looks for intermediary at fabricmc.net, which has none this far back.
+	intermediaryUrl = 'https://repo.legacyfabric.net/repository/legacyfabric/net/legacyfabric/intermediary/%1$s/intermediary-%1$s-v2.jar'
+}
+
+sourceSets.main {
+	java.srcDir rootProject.file('common-runtime/src/main/java')
+	java.srcDir rootProject.file('compat/log/log4j/src/main/java')
+	java.srcDir rootProject.file('legacy-client/src/main/java')
+	java.srcDir rootProject.file('compat/legacy/yarn/src/main/java')
+	java.srcDir rootProject.file('compat/game/legacy-yarn/src/main/java')
+	resources.srcDir rootProject.file('legacy-client/src/main/resources')
+	resources.srcDir rootProject.file('common-client/src/main/resources/assets')
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings "net.legacyfabric:yarn:${project.yarn_version}:v2"
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	implementation project(':core')
+}
+
+processResources {
+	inputs.property 'version', project.version
+	inputs.property 'minecraft_version', project.minecraft_version
+	inputs.property 'loader_requirement', project.loader_requirement
+	inputs.property 'minecraft_range', project.minecraft_range
+
+	filesMatching('fabric.mod.json') {
+		// escapeBackslash, or the template engine turns the \n in the description into
+		// real line breaks and leaves raw control characters inside a JSON string.
+		expand('version': project.version,
+				'minecraft_version': project.minecraft_version,
+				'loader_requirement': project.loader_requirement,
+				'minecraft_range': project.minecraft_range) {
+			escapeBackslash = true
+		}
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	// The game runs on Java 8 here, and so must everything this jar carries.
+	options.release = 8
+	options.encoding = 'UTF-8'
+}
+
+java {
+	withSourcesJar()
+}
+
+jar {
+	// The watcher runs as its own process, started with "java -cp <this jar>".
+	dependsOn ':core:classes'
+	from project(':core').sourceSets.main.output
+
+	from(rootProject.file('LICENSE')) {
+		rename { "${it}_${rootProject.archives_base_name}" }
+	}
+}

@@ -29,6 +29,8 @@ def modMenuVersion = project.findProperty('modmenu_version')?.toString()?.trim()
 
 sourceSets.main {
 	// The screens, the runtime and the entrypoints: the same files for every version.
+	java.srcDir rootProject.file('common-runtime/src/main/java')
+	java.srcDir rootProject.file('compat/log/slf4j/src/main/java')
 	java.srcDir rootProject.file('common-client/src/main/java')
 
 	// Three things, and only three, were renamed or reshaped between 1.21.5 and 26.4:
@@ -37,6 +39,7 @@ sourceSets.main {
 	java.srcDir rootProject.file("compat/paint/${project.paint_layer}/src/main/java")
 	java.srcDir rootProject.file("compat/keys/${project.keys_layer}/src/main/java")
 	java.srcDir rootProject.file("compat/screens/${project.screen_layer}/src/main/java")
+	java.srcDir rootProject.file("compat/game/${project.game_layer}/src/main/java")
 	resources.srcDir rootProject.file('common-client/src/main/resources')
 }
 

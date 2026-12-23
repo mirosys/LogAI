@@ -1,0 +1,17 @@
+// One old Minecraft version, built with the Fabric loader through Legacy Fabric.
+// Everything but these few lines is shared; see gradle/legacy-fabric.gradle.
+buildscript {
+	repositories {
+		maven { url = 'https://maven.fabricmc.net/' }
+		mavenCentral()
+		gradlePluginPortal()
+	}
+
+	dependencies {
+		// The current Loom only builds the unobfuscated versions.
+		classpath "net.fabricmc:fabric-loom:${loom_version}"
+	}
+}
+
+apply plugin: 'fabric-loom'
+apply from: rootProject.file('gradle/legacy-fabric.gradle')

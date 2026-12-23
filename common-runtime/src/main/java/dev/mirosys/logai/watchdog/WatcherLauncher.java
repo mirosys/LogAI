@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.List;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -29,7 +31,7 @@ public final class WatcherLauncher {
 		session.write(sessionFile);
 
 		// The watcher sleeps most of the time; a small heap is plenty.
-		List<String> command = List.of(
+		List<String> command = Arrays.asList(
 				findJavaBinary().toString(),
 				"-Xmx64M",
 				"-cp", classpath.toString(),
@@ -43,7 +45,7 @@ public final class WatcherLauncher {
 
 		Process process = builder.start();
 		LogAI.LOGGER.info("Watcher process started (pid {}), watching Minecraft pid {}",
-				process.pid(), session.pid);
+				Jdk8.currentPid(), session.pid);
 	}
 
 	/**
@@ -51,10 +53,10 @@ public final class WatcherLauncher {
 	 * On Windows prefer javaw so no console window flashes up.
 	 */
 	private static Path findJavaBinary() {
-		String current = ProcessHandle.current().info().command().orElse(null);
+		String current = Jdk8.currentJavaBinary();
 
 		if (current != null) {
-			Path path = Path.of(current);
+			Path path = Paths.get(current);
 
 			if (Os.isWindows()) {
 				Path windowless = path.resolveSibling("javaw.exe");
@@ -69,7 +71,7 @@ public final class WatcherLauncher {
 			}
 		}
 
-		return Path.of(System.getProperty("java.home"), "bin", Os.isWindows() ? "javaw.exe" : "java");
+		return Paths.get(System.getProperty("java.home"), "bin", Os.isWindows() ? "javaw.exe" : "java");
 	}
 
 	/**
@@ -88,7 +90,7 @@ public final class WatcherLauncher {
 		}
 
 		try {
-			var source = CrashWatcher.class.getProtectionDomain().getCodeSource();
+			java.security.CodeSource source = CrashWatcher.class.getProtectionDomain().getCodeSource();
 
 			if (source != null && source.getLocation() != null) {
 				return new File(source.getLocation().toURI()).toPath().toAbsolutePath();

@@ -30,7 +30,7 @@ import java.util.concurrent.CompletableFuture;
  * for it through reflection and only falls back when it is really absent. A player on a
  * current version gets exactly the behaviour they had before.
  */
-final class Jdk8 {
+public final class Jdk8 {
 	/** java.lang.ProcessHandle, or null on Java 8. */
 	private static final Class<?> PROCESS_HANDLE = classOrNull("java.lang.ProcessHandle");
 
@@ -40,17 +40,17 @@ final class Jdk8 {
 	// ---------------------------------------------------------------- collections
 
 	@SafeVarargs
-	static <T> Set<T> setOf(T... items) {
+	public static <T> Set<T> setOf(T... items) {
 		return Collections.unmodifiableSet(new HashSet<>(Arrays.asList(items)));
 	}
 
-	static <T> List<T> copyOf(List<T> list) {
+	public static <T> List<T> copyOf(List<T> list) {
 		return Collections.unmodifiableList(new ArrayList<>(list));
 	}
 
 	// ---------------------------------------------------------------- strings
 
-	static String repeat(String text, int times) {
+	public static String repeat(String text, int times) {
 		StringBuilder out = new StringBuilder(text.length() * Math.max(0, times));
 
 		for (int i = 0; i < times; i++) {
@@ -61,29 +61,29 @@ final class Jdk8 {
 	}
 
 	/** Splits on line breaks the way {@code String.lines()} does, without the stream. */
-	static List<String> lines(String text) {
+	public static List<String> lines(String text) {
 		return Arrays.asList(text.split("\r\n|\r|\n", -1));
 	}
 
 	// ---------------------------------------------------------------- files
 
-	static String readText(Path file) throws IOException {
+	public static String readText(Path file) throws IOException {
 		return readText(file, StandardCharsets.UTF_8);
 	}
 
-	static String readText(Path file, Charset charset) throws IOException {
+	public static String readText(Path file, Charset charset) throws IOException {
 		return new String(Files.readAllBytes(file), charset);
 	}
 
-	static void writeText(Path file, CharSequence text) throws IOException {
+	public static void writeText(Path file, CharSequence text) throws IOException {
 		writeText(file, text, StandardCharsets.UTF_8);
 	}
 
-	static void writeText(Path file, CharSequence text, Charset charset) throws IOException {
+	public static void writeText(Path file, CharSequence text, Charset charset) throws IOException {
 		Files.write(file, text.toString().getBytes(charset));
 	}
 
-	static byte[] readAllBytes(InputStream in) throws IOException {
+	public static byte[] readAllBytes(InputStream in) throws IOException {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		byte[] buffer = new byte[8192];
 
@@ -97,7 +97,7 @@ final class Jdk8 {
 	// ---------------------------------------------------------------- processes
 
 	/** This process's own id. */
-	static long currentPid() {
+	public static long currentPid() {
 		try {
 			Object handle = PROCESS_HANDLE.getMethod("current").invoke(null);
 			return (Long) PROCESS_HANDLE.getMethod("pid").invoke(handle);
@@ -116,7 +116,7 @@ final class Jdk8 {
 	}
 
 	/** The java binary running this process, as close as the runtime will say. */
-	static String currentJavaBinary() {
+	public static String currentJavaBinary() {
 		try {
 			Object handle = PROCESS_HANDLE.getMethod("current").invoke(null);
 			Object info = PROCESS_HANDLE.getMethod("info").invoke(handle);
@@ -138,7 +138,7 @@ final class Jdk8 {
 	 * Blocks until the process with this id has ended, or returns at once if it is
 	 * already gone.
 	 */
-	static void awaitExit(long pid) {
+	public static void awaitExit(long pid) {
 		CompletableFuture<?> exit = exitFuture(pid);
 
 		if (exit != null) {
@@ -178,7 +178,7 @@ final class Jdk8 {
 	 * and a wrong "it is gone" costs nothing: the watcher then goes by the marker file
 	 * and the log, which is what decides the outcome anyway.
 	 */
-	static boolean isAlive(long pid) {
+	public static boolean isAlive(long pid) {
 		try {
 			ProcessBuilder builder = Os.isWindows()
 					? new ProcessBuilder("tasklist", "/FI", "PID eq " + pid, "/NH")
@@ -204,7 +204,7 @@ final class Jdk8 {
 	}
 
 	/** Whether any process is running this exact binary. */
-	static boolean anyProcessRunning(String binary) {
+	public static boolean anyProcessRunning(String binary) {
 		try {
 			Object all = PROCESS_HANDLE.getMethod("allProcesses").invoke(null);
 			java.util.stream.Stream<?> processes = (java.util.stream.Stream<?>) all;
