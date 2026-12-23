@@ -3,8 +3,18 @@
 LogAI is a tool that - as the name suggests - uses an AI of your choice to analyse your
 crash details and tells you exactly what you need to do in order to avoid this exact problem.
 
-Client-side Fabric mod. No API key, no backend, no account inside the mod - it uses the AI
+Client-side mod. No API key, no backend, no account inside the mod - it uses the AI
 account you already have, in your own browser.
+
+## Versions
+
+| Minecraft | Loader |
+| --- | --- |
+| 1.21.5, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3, 26.4.1 | Fabric |
+| 1.8.9, 1.12.2 | Forge or Legacy Fabric, one jar each |
+
+Each has a jar of its own. The settings are behind Mod Menu on the newer versions, and behind a
+small LogAI button on the title screen on 1.8.9 and 1.12.2.
 
 ## How it works
 
@@ -16,6 +26,8 @@ account you already have, in your own browser.
    (those two are indistinguishable to any program), and no marker at all when the process died
    outright. Minecraft.stop() never touches the GLFW close flag, so reading `Window.shouldClose()`
    separates the quit button from a force-close. Each of the four is a separate on/off setting.
+   On 1.8.9 and 1.12.2 that flag is used up before a mod can read it, so there the mouse pointer
+   decides: the quit button is inside the window, the X is not.
 3. On a crash it writes `logai/reports/LogAI-crash-<timestamp>.txt`: the prompt first, then the
    log, plus the `hs_err_pid*.log` if the JVM produced one.
 4. That file goes on the clipboard **as a file**, so a single Ctrl+V in the chat attaches it.
@@ -30,7 +42,10 @@ Point `JAVA_HOME` at one, or set `org.gradle.java.home` in your own `~/.gradle/g
 ./gradlew build
 ```
 
-The finished jar lands in `build/libs/`. To have it copied straight into a Minecraft instance
+The finished jars land in `versions/<version>/build/libs/`. Forge for 1.12.2 needs a build of its
+own, `./gradlew buildForge1122`, and a JDK 8 named as `jdk8_home` in the same file.
+
+To have the newest version copied straight into a Minecraft instance
 after every build, set `mods_dir` in `~/.gradle/gradle.properties`:
 
 ```
@@ -51,7 +66,7 @@ question.
 
 ## Testing a crash
 
-Mod Menu -> LogAI -> "Test: crash this game now". That calls `Runtime.halt()`, which skips
+LogAI's settings -> "Test: crash this game now". That calls `Runtime.halt()`, which skips
 the orderly shutdown and therefore looks exactly like a hard crash to the watcher.
 
 ## Notes
