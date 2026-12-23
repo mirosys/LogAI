@@ -52,7 +52,8 @@ tasks.register('copyToMods', Copy) {
 	// unevaluated subproject for a task by name fails for the rest. The built jar is in
 	// the same place either way.
 	from(project(":versions:$testVersion").layout.buildDirectory.dir('libs')) {
-		include '*.jar'
+		// By version, because the folder keeps the jars of earlier versions too.
+		include "${rootProject.archives_base_name}-${rootProject.mod_version}+*.jar"
 		exclude '*-sources.jar'
 	}
 	into modsDir ? file(modsDir) : layout.buildDirectory.dir('unused')
