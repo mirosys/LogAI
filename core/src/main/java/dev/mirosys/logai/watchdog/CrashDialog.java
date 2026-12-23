@@ -48,7 +48,23 @@ public final class CrashDialog {
 	}
 
 	/** What the user ticked in the window. */
-	public record Choice(boolean alwaysAuto, boolean restart) {
+	public static final class Choice {
+		private final boolean alwaysAuto;
+		private final boolean restart;
+
+		public Choice(boolean alwaysAuto, boolean restart) {
+			this.alwaysAuto = alwaysAuto;
+			this.restart = restart;
+		}
+
+		public boolean alwaysAuto() {
+			return alwaysAuto;
+		}
+
+		public boolean restart() {
+			return restart;
+		}
+
 		static final Choice NOTHING = new Choice(false, false);
 	}
 
@@ -189,12 +205,7 @@ public final class CrashDialog {
 	}
 
 	private static String message(String ai, ShutdownKind kind, boolean copiedAsFile) {
-		String opening = tr(switch (kind) {
-			case CRASH -> "dialog.opening.crash";
-			case ALT_F4 -> "dialog.opening.altf4";
-			case WINDOW_CLOSE -> "dialog.opening.window";
-			case QUIT -> "dialog.opening.quit";
-		});
+		String opening = tr(openingKey(kind));
 
 		// After a normal quit there is no cause to find, just a log to look through.
 		String job = tr(kind == ShutdownKind.QUIT ? "dialog.job.look" : "dialog.job.analyse", ai);
@@ -204,13 +215,34 @@ public final class CrashDialog {
 		return opening + " " + job + " " + clipboard;
 	}
 
+	private static String openingKey(ShutdownKind kind) {
+		switch (kind) {
+			case CRASH:
+				return "dialog.opening.crash";
+			case ALT_F4:
+				return "dialog.opening.altf4";
+			case WINDOW_CLOSE:
+				return "dialog.opening.window";
+			case QUIT:
+				return "dialog.opening.quit";
+			default:
+				throw new IllegalStateException("unknown shutdown kind " + kind);
+		}
+	}
+
 	/** The word in the title bar; "crashed" would be a lie for three of the four cases. */
 	private static String titleWord(ShutdownKind kind) {
-		return tr(switch (kind) {
-			case CRASH -> "dialog.title.crashed";
-			case ALT_F4, WINDOW_CLOSE -> "dialog.title.forceclosed";
-			case QUIT -> "dialog.title.closed";
-		});
+		switch (kind) {
+			case CRASH:
+				return tr("dialog.title.crashed");
+			case ALT_F4:
+			case WINDOW_CLOSE:
+				return tr("dialog.title.forceclosed");
+			case QUIT:
+				return tr("dialog.title.closed");
+			default:
+				throw new IllegalStateException("unknown shutdown kind " + kind);
+		}
 	}
 
 	private static void applySystemLookAndFeel() {

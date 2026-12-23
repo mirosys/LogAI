@@ -9,6 +9,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The command line Minecraft was started with, recorded so the watcher can start it again.
@@ -22,7 +23,7 @@ import java.util.Set;
 public final class RestartCommand {
 	/** Arguments whose values must never end up in a log. */
 	private static final Set<String> SECRET_OPTIONS =
-			Set.of("--accesstoken", "--session", "--xuid", "--uuid");
+			Jdk8.setOf("--accesstoken", "--session", "--xuid", "--uuid");
 
 	private RestartCommand() {
 	}
@@ -56,7 +57,7 @@ public final class RestartCommand {
 	public static List<String> read(Path file) throws IOException {
 		return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
 				.filter(line -> !line.isEmpty())
-				.toList();
+				.collect(Collectors.toList());
 	}
 
 	/**
@@ -69,7 +70,7 @@ public final class RestartCommand {
 	public static void restart(List<String> command, Path workingDirectory, Path logFile)
 			throws IOException {
 		Files.createDirectories(logFile.getParent());
-		Files.writeString(logFile, "LogAI restart attempt\n" + redacted(command) + "\n\n");
+		Jdk8.writeText(logFile, "LogAI restart attempt\n" + redacted(command) + "\n\n");
 
 		ProcessBuilder builder = new ProcessBuilder(command);
 		builder.directory(workingDirectory.toFile());
@@ -85,15 +86,14 @@ public final class RestartCommand {
 	 */
 	private static List<String> reconstruct() throws IOException {
 		List<String> command = new ArrayList<>();
-		command.add(ProcessHandle.current().info().command()
-				.orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString()));
+		command.add(Jdk8.currentJavaBinary());
 
 		// -Xmx, --add-opens and whatever else the launcher passed.
 		command.addAll(ManagementFactory.getRuntimeMXBean().getInputArguments());
 
 		String classPath = System.getProperty("java.class.path", "");
 
-		if (!classPath.isBlank()) {
+		if (!classPath.trim().isEmpty()) {
 			command.add("-cp");
 			command.add(classPath);
 		}
@@ -101,7 +101,7 @@ public final class RestartCommand {
 		// Main class plus game arguments, access token included.
 		String mainCommand = System.getProperty("sun.java.command", "");
 
-		if (mainCommand.isBlank()) {
+		if (mainCommand.trim().isEmpty()) {
 			throw new IOException("this JVM does not expose sun.java.command, cannot restart");
 		}
 
@@ -115,7 +115,7 @@ public final class RestartCommand {
 		boolean hideNext = false;
 
 		for (String part : command) {
-			if (!out.isEmpty()) {
+			if (out.length() > 0) {
 				out.append(' ');
 			}
 
@@ -141,7 +141,7 @@ public final class RestartCommand {
 			if (c == '"') {
 				quoted = !quoted;
 			} else if (c == ' ' && !quoted) {
-				if (!current.isEmpty()) {
+				if (current.length() > 0) {
 					parts.add(current.toString());
 					current.setLength(0);
 				}
@@ -150,7 +150,7 @@ public final class RestartCommand {
 			}
 		}
 
-		if (!current.isEmpty()) {
+		if (current.length() > 0) {
 			parts.add(current.toString());
 		}
 
@@ -161,7 +161,7 @@ public final class RestartCommand {
 	private static void restrictToOwner(Path file) {
 		try {
 			Files.setPosixFilePermissions(file,
-					Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+					Jdk8.setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
 		} catch (Exception ignored) {
 			// Windows has no POSIX permissions; the folder's ACL applies instead.
 		}

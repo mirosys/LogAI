@@ -23,9 +23,15 @@ public final class UriOpener {
 			switch (Os.current()) {
 				// "start" hands the URI to the program registered for its scheme. The empty
 				// string is the window title; without it, start would use the URI as title.
-				case WINDOWS -> new ProcessBuilder("cmd.exe", "/c", "start", "", uri).start();
-				case MAC -> new ProcessBuilder("open", uri).start();
-				case LINUX -> new ProcessBuilder("xdg-open", uri).start();
+				case WINDOWS:
+					new ProcessBuilder("cmd.exe", "/c", "start", "", uri).start();
+					break;
+				case MAC:
+					new ProcessBuilder("open", uri).start();
+					break;
+				default:
+					new ProcessBuilder("xdg-open", uri).start();
+					break;
 			}
 		} catch (Exception ignored) {
 			// Nothing else we can do at this point.

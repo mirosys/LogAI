@@ -87,10 +87,7 @@ public final class Restarter {
 		long deadline = System.currentTimeMillis() + LAUNCHER_GRACE_MILLIS;
 
 		while (System.currentTimeMillis() < deadline) {
-			boolean running = ProcessHandle.allProcesses()
-					.anyMatch(process -> process.info().command()
-							.map(javaBinary::equalsIgnoreCase)
-							.orElse(false));
+			boolean running = Jdk8.anyProcessRunning(javaBinary);
 
 			if (running) {
 				return true;

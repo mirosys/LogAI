@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -48,7 +49,7 @@ public final class ClipboardHelper implements ClipboardOwner {
 
 	public static boolean copyAsText(Path report) {
 		try {
-			String content = Files.readString(report, StandardCharsets.UTF_8);
+			String content = Jdk8.readText(report, StandardCharsets.UTF_8);
 			clipboard().setContents(new StringSelection(content), new ClipboardHelper());
 		} catch (IOException | RuntimeException ignored) {
 			// Nothing more to try.
@@ -87,7 +88,17 @@ public final class ClipboardHelper implements ClipboardOwner {
 		return Toolkit.getDefaultToolkit().getSystemClipboard();
 	}
 
-	private record FileTransferable(File file) implements Transferable {
+	private static final class FileTransferable implements Transferable {
+		private final File file;
+
+		private FileTransferable(File file) {
+			this.file = file;
+		}
+
+		public File file() {
+			return file;
+		}
+
 		@Override
 		public DataFlavor[] getTransferDataFlavors() {
 			return new DataFlavor[] { DataFlavor.javaFileListFlavor };
@@ -104,7 +115,7 @@ public final class ClipboardHelper implements ClipboardOwner {
 				throw new UnsupportedFlavorException(flavor);
 			}
 
-			return List.of(file);
+			return Arrays.asList(file);
 		}
 	}
 }

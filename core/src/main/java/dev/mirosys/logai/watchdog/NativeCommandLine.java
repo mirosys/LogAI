@@ -5,7 +5,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -26,22 +29,25 @@ public final class NativeCommandLine {
 	 */
 	public static List<String> current() {
 		try {
-			return switch (Os.current()) {
-				case WINDOWS -> fromWindows();
-				case MAC -> fromMac();
-				case LINUX -> fromProc();
-			};
+			switch (Os.current()) {
+				case WINDOWS:
+					return fromWindows();
+				case MAC:
+					return fromMac();
+				default:
+					return fromProc();
+			}
 		} catch (Exception e) {
-			return List.of();
+			return Collections.<String>emptyList();
 		}
 	}
 
 	/** Linux: exact and cheap, the arguments are separated by NUL bytes. */
 	private static List<String> fromProc() throws IOException {
-		Path cmdline = Path.of("/proc/self/cmdline");
+		Path cmdline = Paths.get("/proc/self/cmdline");
 
 		if (!Files.isReadable(cmdline)) {
-			return List.of();
+			return Collections.<String>emptyList();
 		}
 
 		String raw = new String(Files.readAllBytes(cmdline), StandardCharsets.UTF_8);
@@ -61,12 +67,12 @@ public final class NativeCommandLine {
 	 * back as a single string with the quotes still in place.
 	 */
 	private static List<String> fromWindows() throws IOException, InterruptedException {
-		long pid = ProcessHandle.current().pid();
+		long pid = Jdk8.currentPid();
 		String script = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
 				+ "(Get-CimInstance Win32_Process -Filter 'ProcessId=" + pid + "').CommandLine";
 
-		String raw = run(List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script));
-		return raw.isBlank() ? List.of() : splitWindows(raw.strip());
+		String raw = run(Arrays.asList("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script));
+		return raw.trim().isEmpty() ? Collections.<String>emptyList() : splitWindows(raw.trim());
 	}
 
 	/**
@@ -74,9 +80,9 @@ public final class NativeCommandLine {
 	 * lost. Only good enough while no argument contains a space.
 	 */
 	private static List<String> fromMac() throws IOException, InterruptedException {
-		long pid = ProcessHandle.current().pid();
-		String raw = run(List.of("ps", "-ww", "-o", "command=", "-p", Long.toString(pid)));
-		return raw.isBlank() ? List.of() : List.of(raw.strip().split(" +"));
+		long pid = Jdk8.currentPid();
+		String raw = run(Arrays.asList("ps", "-ww", "-o", "command=", "-p", Long.toString(pid)));
+		return raw.trim().isEmpty() ? Collections.<String>emptyList() : Arrays.asList(raw.trim().split(" +"));
 	}
 
 	private static String run(List<String> command) throws IOException, InterruptedException {
@@ -84,7 +90,7 @@ public final class NativeCommandLine {
 		String output;
 
 		try (InputStream in = process.getInputStream()) {
-			output = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+			output = new String(Jdk8.readAllBytes(in), StandardCharsets.UTF_8);
 		}
 
 		if (!process.waitFor(20, TimeUnit.SECONDS)) {
@@ -116,7 +122,7 @@ public final class NativeCommandLine {
 
 			if (c == '"') {
 				// Pairs of backslashes are literal; an odd one escapes the quote.
-				current.append("\\".repeat(backslashes / 2));
+				current.append(Jdk8.repeat("\\", backslashes / 2));
 
 				if (backslashes % 2 == 1) {
 					current.append('"');
@@ -128,11 +134,11 @@ public final class NativeCommandLine {
 				continue;
 			}
 
-			current.append("\\".repeat(backslashes));
+			current.append(Jdk8.repeat("\\", backslashes));
 			backslashes = 0;
 
 			if (Character.isWhitespace(c) && !quoted) {
-				if (!current.isEmpty()) {
+				if (current.length() > 0) {
 					parts.add(current.toString());
 					current.setLength(0);
 				}
@@ -143,9 +149,9 @@ public final class NativeCommandLine {
 			current.append(c);
 		}
 
-		current.append("\\".repeat(backslashes));
+		current.append(Jdk8.repeat("\\", backslashes));
 
-		if (!current.isEmpty()) {
+		if (current.length() > 0) {
 			parts.add(current.toString());
 		}
 

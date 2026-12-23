@@ -1,7 +1,9 @@
 package dev.mirosys.logai.watchdog;
 
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -31,7 +33,7 @@ public final class LaunchCommand {
 	 * the second one looks like a positional argument to anything that does not know the
 	 * first.
 	 */
-	private static final Set<String> OPTIONS_WITH_VALUE = Set.of(
+	private static final Set<String> OPTIONS_WITH_VALUE = Jdk8.setOf(
 			"-cp", "-classpath", "--class-path",
 			"-p", "--module-path", "--upgrade-module-path",
 			"--add-exports", "--add-opens", "--add-reads", "--add-modules",
@@ -43,7 +45,7 @@ public final class LaunchCommand {
 	 * Launchers that pass their arguments over stdin instead of the command line. Nothing
 	 * can be recovered from the command line there.
 	 */
-	private static final Set<String> STDIN_LAUNCHERS = Set.of(
+	private static final Set<String> STDIN_LAUNCHERS = Jdk8.setOf(
 			"org.prismlauncher.EntryPoint",
 			"org.multimc.EntryPoint",
 			"org.polymc.EntryPoint");
@@ -59,7 +61,7 @@ public final class LaunchCommand {
 		int mainIndex = mainClassIndex(command);
 
 		if (mainIndex < 0 || STDIN_LAUNCHERS.contains(command.get(mainIndex))) {
-			return List.of();
+			return Collections.<String>emptyList();
 		}
 
 		// Two class names in a row: the first is the launcher's wrapper, the second is
@@ -183,7 +185,7 @@ public final class LaunchCommand {
 		List<String> kept = new ArrayList<>();
 
 		for (String entry : classPath.split(Pattern.quote(separator))) {
-			if (entry.isBlank() || (!temp.isEmpty() && normalise(entry).startsWith(temp))
+			if (entry.trim().isEmpty() || (!temp.isEmpty() && normalise(entry).startsWith(temp))
 					|| belongsToLauncher(entry, launcher)) {
 				continue;
 			}
@@ -196,9 +198,9 @@ public final class LaunchCommand {
 
 	private static String temporaryDirectory() {
 		String tempDir = System.getProperty("java.io.tmpdir");
-		return tempDir == null || tempDir.isBlank()
+		return tempDir == null || tempDir.trim().isEmpty()
 				? ""
-				: normalise(Path.of(tempDir).toAbsolutePath().toString());
+				: normalise(Paths.get(tempDir).toAbsolutePath().toString());
 	}
 
 	private static String normalise(String path) {

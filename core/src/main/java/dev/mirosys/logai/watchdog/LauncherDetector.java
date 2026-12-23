@@ -2,6 +2,7 @@ package dev.mirosys.logai.watchdog;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -11,10 +12,26 @@ import java.util.Locale;
  */
 public final class LauncherDetector {
 	/** Path fragment (lower case, forward slashes) and the launcher it points to. */
-	private record Hint(String fragment, String launcher) {
+	private static final class Hint {
+		private final String fragment;
+		private final String launcher;
+
+		private Hint(String fragment, String launcher) {
+			this.fragment = fragment;
+			this.launcher = launcher;
+		}
+
+		public String fragment() {
+			return fragment;
+		}
+
+		public String launcher() {
+			return launcher;
+		}
+
 	}
 
-	private static final List<Hint> HINTS = List.of(
+	private static final List<Hint> HINTS = Arrays.asList(
 			new Hint("/modrinthapp/", "Modrinth App launcher"),
 			new Hint("/com.modrinth.theseus/", "Modrinth App launcher"),
 			new Hint("/prismlauncher/", "Prism Launcher"),

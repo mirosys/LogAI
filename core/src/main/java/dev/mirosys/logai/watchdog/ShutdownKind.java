@@ -30,7 +30,7 @@ public enum ShutdownKind {
 			return CRASH;
 		}
 
-		String value = content.strip();
+		String value = content.trim();
 
 		for (ShutdownKind kind : values()) {
 			if (kind.name().equals(value)) {

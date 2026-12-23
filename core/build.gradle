@@ -1,0 +1,32 @@
+// Everything that is not Minecraft: the watcher process, the report, the crash dialog
+// and the translations.
+//
+// This module is compiled for Java 8 on purpose. The watcher is started with the same
+// java binary that runs the game, and on 1.8.9 and 1.12.2 that is a Java 8 one. Nothing
+// here may use a newer API, or the mod would install fine on those versions and then
+// fail at the moment it is needed.
+plugins {
+	id 'java-library'
+}
+
+group = project.maven_group
+version = project.mod_version
+
+base {
+	archivesName = "${project.archives_base_name}-core"
+}
+
+repositories {
+	mavenCentral()
+}
+
+java {
+	withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 8
+	options.encoding = 'UTF-8'
+	// Targeting 8 from a modern JDK is deprecated, and says so on every build.
+	options.compilerArgs << '-Xlint:-options'
+}

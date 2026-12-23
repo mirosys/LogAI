@@ -5,11 +5,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * One pass over the logs, so the report can say what is in them instead of guessing.
@@ -22,17 +24,57 @@ import java.util.regex.Pattern;
  * <p>Both logs are read. The crash report often exists only in the launcher's own log,
  * because the game was already past its own logger when it died.
  */
-public record LogScan(
-		boolean crashReport,
-		/** Which file the crash report was found in, or null if there is none. */
-		String crashReportSource,
-		boolean errors,
-		/** The best guess at what broke, or null if the logs do not name anything. */
-		String culprit,
-		/** Other mods that turned up in error lines, without the culprit. */
-		List<String> otherMods,
-		List<String> highlights,
-		GamePhase phase) {
+public final class LogScan {
+	private final boolean crashReport;
+	/** Which file the crash report was found in, or null if there is none. */
+	private final String crashReportSource;
+	private final boolean errors;
+	/** The best guess at what broke, or null if the logs do not name anything. */
+	private final String culprit;
+	/** Other mods that turned up in error lines, without the culprit. */
+	private final List<String> otherMods;
+	private final List<String> highlights;
+	private final GamePhase phase;
+
+	public LogScan(boolean crashReport, String crashReportSource, boolean errors, String culprit,
+			List<String> otherMods, List<String> highlights, GamePhase phase) {
+		this.crashReport = crashReport;
+		this.crashReportSource = crashReportSource;
+		this.errors = errors;
+		this.culprit = culprit;
+		this.otherMods = otherMods;
+		this.highlights = highlights;
+		this.phase = phase;
+	}
+
+	public boolean crashReport() {
+		return crashReport;
+	}
+
+	public String crashReportSource() {
+		return crashReportSource;
+	}
+
+	public boolean errors() {
+		return errors;
+	}
+
+	public String culprit() {
+		return culprit;
+	}
+
+	public List<String> otherMods() {
+		return otherMods;
+	}
+
+	public List<String> highlights() {
+		return highlights;
+	}
+
+	public GamePhase phase() {
+		return phase;
+	}
+
 
 	/** How far the game had got when the log ends. */
 	public enum GamePhase {
@@ -57,7 +99,7 @@ public record LogScan(
 	private static final String CRASH_REPORT_HEADER = "---- Minecraft Crash Report ----";
 
 	/** Lines that name a crash. Finding one of these settles it. */
-	private static final List<String> CRASH_MARKERS = List.of(
+	private static final List<String> CRASH_MARKERS = Arrays.asList(
 			CRASH_REPORT_HEADER,
 			"A fatal error has been detected by the Java Runtime Environment",
 			"Minecraft has crashed!",
@@ -88,11 +130,11 @@ public record LogScan(
 	/** An ordinary log line. A crash report's own lines carry no timestamp. */
 	private static final Pattern TIMESTAMPED = Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]");
 	/** Where a session begins, so an appended log is only read from its last one. */
-	private static final List<String> SESSION_START = List.of(
+	private static final List<String> SESSION_START = Arrays.asList(
 			"Loading Minecraft ", "Setting user: ");
 
 	/** Lines worth lifting to the top of the report. */
-	private static final List<String> HIGHLIGHTS = List.of(
+	private static final List<String> HIGHLIGHTS = Arrays.asList(
 			"Mixin apply for mod",
 			"Mixin prepare failed",
 			"Mixin transformation of",
@@ -103,7 +145,7 @@ public record LogScan(
 			"Caused by:");
 
 	/** Mod ids that only ever carry the message, never cause it. */
-	private static final Set<String> NEVER_THE_CULPRIT = Set.of("minecraft", "fabricloader", "java");
+	private static final Set<String> NEVER_THE_CULPRIT = Jdk8.setOf("minecraft", "fabricloader", "java");
 
 	/** Keep the report readable: a handful of lines is a lead, fifty is another log. */
 	private static final int MAX_HIGHLIGHTS = 8;
@@ -154,7 +196,7 @@ public record LogScan(
 			List<String> lines;
 
 			try {
-				lines = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).lines().toList();
+				lines = Jdk8.lines(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
 			} catch (IOException | OutOfMemoryError e) {
 				return;
 			}
@@ -185,7 +227,7 @@ public record LogScan(
 		}
 
 		private void scan(String line, String fileName) {
-			String stripped = line.strip();
+			String stripped = line.trim();
 
 			if (line.contains(CRASH_REPORT_HEADER)) {
 				insideCrashReport = true;
@@ -210,7 +252,7 @@ public record LogScan(
 			}
 
 			if (crashDescription == null && stripped.startsWith("Description: ")) {
-				crashDescription = stripped.substring("Description: ".length()).strip();
+				crashDescription = stripped.substring("Description: ".length()).trim();
 			}
 
 			if (severe) {
@@ -278,7 +320,7 @@ public record LogScan(
 			List<String> others = mods.stream()
 					.filter(mod -> !mod.equals(culprit))
 					.limit(MAX_OTHER_MODS)
-					.toList();
+					.collect(Collectors.toList());
 
 			// A crash report says outright what the game was busy with. Where it does,
 			// that beats guessing from which log lines have appeared so far.
@@ -287,7 +329,7 @@ public record LogScan(
 					: phase;
 
 			return new LogScan(crashReport, crashReportSource, errors, culprit, others,
-					List.copyOf(highlights), finalPhase);
+					Jdk8.copyOf(highlights), finalPhase);
 		}
 
 		private static String firstOf(String... candidates) {
@@ -315,7 +357,7 @@ public record LogScan(
 		}
 
 		private static boolean usable(String mod) {
-			return !mod.isBlank() && !NEVER_THE_CULPRIT.contains(mod.toLowerCase());
+			return !mod.trim().isEmpty() && !NEVER_THE_CULPRIT.contains(mod.toLowerCase());
 		}
 
 		private static boolean isSevere(String line) {

@@ -1,20 +1,22 @@
 package dev.mirosys.logai.watchdog;
 
+import dev.mirosys.logai.config.Language;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * Builds the text file the user pastes into the chat: the prompt first, then the log.
  */
-import dev.mirosys.logai.config.Language;
 
 public final class ReportBuilder {
 	/** Lines from the start of the log: Minecraft version, loader, and the full mod list. */
@@ -35,7 +37,7 @@ public final class ReportBuilder {
 	 * written to be handed to someone else.
 	 */
 	private static final List<String> SECRET_OPTIONS =
-			List.of("--accesstoken", "--session", "--xuid", "--uuid", "--clientid");
+			Arrays.asList("--accesstoken", "--session", "--xuid", "--uuid", "--clientid");
 	private static final Pattern SECRET_ARG = Pattern.compile(
 			"(?i)(--(?:accessToken|session|xuid|uuid|clientId)[=:\\s\"']+)\\S+");
 	/** A JSON web token, which is what a Minecraft access token looks like. */
@@ -67,7 +69,7 @@ public final class ReportBuilder {
 
 		Files.createDirectories(session.reportDir);
 		Path target = session.reportDir.resolve("LogAI-crash-" + FILE_STAMP.format(crashedAt) + ".txt");
-		Files.writeString(target, out.toString(), StandardCharsets.UTF_8);
+		Jdk8.writeText(target, out.toString(), StandardCharsets.UTF_8);
 		return target;
 	}
 
@@ -240,22 +242,26 @@ public final class ReportBuilder {
 		String forceCloseTail = " Minecraft then shut down normally, so the log ends tidily - that "
 				+ "tidy ending is NOT evidence that everything was fine.\n";
 
-		return switch (kind) {
-			case QUIT -> scan.crashReport()
-					? "through Minecraft's own quit button, but the log shows a crash anyway.\n"
-					: "through Minecraft's own quit button - an ordinary, deliberate exit. Nothing "
-							+ "went wrong here; this report exists because I asked for one on every "
-							+ "session.\n";
-			case ALT_F4 -> "I pressed Alt+F4. LogAI saw the key combination itself, so this is "
-					+ "certain, not a guess." + forceCloseTail;
-			case WINDOW_CLOSE -> "the window was closed from outside the game - the window's close "
-					+ "button, the task manager, or something similar. Those all look identical to "
-					+ "a program, so LogAI cannot narrow it down further." + forceCloseTail;
-			case CRASH -> "the process disappeared without going through Minecraft's own shutdown. "
-					+ "That covers a crash, a freeze that was killed, and an outright kill alike - "
-					+ "and a game that dies while still loading never reaches that shutdown code "
-					+ "either, so its absence on its own says nothing about which of those it was.\n";
-		};
+		switch (kind) {
+			case QUIT:
+				return scan.crashReport()
+						? "through Minecraft's own quit button, but the log shows a crash anyway.\n"
+						: "through Minecraft's own quit button - an ordinary, deliberate exit. Nothing "
+								+ "went wrong here; this report exists because I asked for one on every "
+								+ "session.\n";
+			case ALT_F4:
+				return "I pressed Alt+F4. LogAI saw the key combination itself, so this is "
+						+ "certain, not a guess." + forceCloseTail;
+			case WINDOW_CLOSE:
+				return "the window was closed from outside the game - the window's close "
+						+ "button, the task manager, or something similar. Those all look identical to "
+						+ "a program, so LogAI cannot narrow it down further." + forceCloseTail;
+			default:
+				return "the process disappeared without going through Minecraft's own shutdown. "
+						+ "That covers a crash, a freeze that was killed, and an outright kill alike - "
+						+ "and a game that dies while still loading never reaches that shutdown code "
+						+ "either, so its absence on its own says nothing about which of those it was.\n";
+		}
 	}
 
 	private static void appendLog(StringBuilder out, Path logFile) {
@@ -294,7 +300,7 @@ public final class ReportBuilder {
 			return null;
 		}
 
-		for (String name : List.of("launcher_log.txt", "launcher.log")) {
+		for (String name : Arrays.asList("launcher_log.txt", "launcher.log")) {
 			Path file = dir.resolve(name);
 
 			if (Files.isReadable(file) && lastModified(file) >= session.startedAt) {
@@ -356,7 +362,7 @@ public final class ReportBuilder {
 
 		for (int i = from; i < to; i++) {
 			String line = lines.get(i);
-			String stripped = line.strip();
+			String stripped = line.trim();
 
 			if (hideNext && !stripped.isEmpty()) {
 				line = line.substring(0, line.indexOf(stripped)) + hideValue(stripped);
@@ -378,9 +384,9 @@ public final class ReportBuilder {
 	private static List<String> readLines(Path file) {
 		try {
 			// Logs occasionally contain broken bytes from mod output; read them leniently.
-			return new String(Files.readAllBytes(file), StandardCharsets.UTF_8).lines().toList();
+			return Jdk8.lines(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
 		} catch (IOException e) {
-			return List.of("[LogAI could not read " + file + ": " + e + "]");
+			return Arrays.asList("[LogAI could not read " + file + ": " + e + "]");
 		}
 	}
 

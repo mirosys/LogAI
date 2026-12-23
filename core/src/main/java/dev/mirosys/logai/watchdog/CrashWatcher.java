@@ -1,8 +1,10 @@
 package dev.mirosys.logai.watchdog;
 
+import dev.mirosys.logai.config.Strings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -15,7 +17,6 @@ import java.util.Optional;
  *
  * <p>Usage: {@code java -cp logai.jar dev.mirosys.logai.watchdog.CrashWatcher <session.properties>}
  */
-import dev.mirosys.logai.config.Strings;
 
 public final class CrashWatcher {
 	/**
@@ -33,7 +34,7 @@ public final class CrashWatcher {
 			System.exit(2);
 		}
 
-		Path sessionFile = Path.of(args[0]);
+		Path sessionFile = Paths.get(args[0]);
 		WatchSession session;
 
 		try {
@@ -86,16 +87,9 @@ public final class CrashWatcher {
 	}
 
 	private static void awaitGameExit(long pid) {
-		Optional<ProcessHandle> handle = ProcessHandle.of(pid);
-
-		if (handle.isEmpty()) {
-			// Minecraft was already gone before the watcher came up.
-			return;
-		}
-
-		// A foreign process's exit code is not available through ProcessHandle, which is
-		// why the marker file decides between clean and crashed.
-		handle.get().onExit().join();
+		// A foreign process's exit code is not available to us, which is why the marker
+		// file, not this, decides between a clean end and a crash.
+		Jdk8.awaitExit(pid);
 	}
 
 	/**
@@ -107,7 +101,7 @@ public final class CrashWatcher {
 
 		if (Files.exists(session.markerFile)) {
 			try {
-				kind = ShutdownKind.fromMarker(Files.readString(session.markerFile));
+				kind = ShutdownKind.fromMarker(Jdk8.readText(session.markerFile));
 			} catch (IOException ignored) {
 				// Treat an unreadable marker like a missing one.
 			}
@@ -121,12 +115,18 @@ public final class CrashWatcher {
 	}
 
 	private static boolean wantsReport(WatchSession session, ShutdownKind kind) {
-		return switch (kind) {
-			case CRASH -> session.triggerOnCrash;
-			case ALT_F4 -> session.triggerOnAltF4;
-			case WINDOW_CLOSE -> session.triggerOnWindowClose;
-			case QUIT -> session.triggerOnQuit;
-		};
+		switch (kind) {
+			case CRASH:
+				return session.triggerOnCrash;
+			case ALT_F4:
+				return session.triggerOnAltF4;
+			case WINDOW_CLOSE:
+				return session.triggerOnWindowClose;
+			case QUIT:
+				return session.triggerOnQuit;
+			default:
+				return false;
+		}
 	}
 
 	private static void handleCrash(WatchSession session, ShutdownKind kind, long processEndMillis,
@@ -173,7 +173,7 @@ public final class CrashWatcher {
 	 */
 	private static void rememberAutoOpen(WatchSession session) {
 		try {
-			Files.writeString(session.markerFile.resolveSibling("pending-auto-open"), "true");
+			Jdk8.writeText(session.markerFile.resolveSibling("pending-auto-open"), "true");
 		} catch (IOException e) {
 			System.err.println("LogAI watcher: could not store the auto-open choice: " + e);
 		}

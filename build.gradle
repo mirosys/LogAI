@@ -2,6 +2,8 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version '1.20.2'
 }
 
+evaluationDependsOn(':core')
+
 version = project.mod_version
 group = project.maven_group
 
@@ -24,6 +26,10 @@ dependencies {
 
 	// Only needed to compile the settings entrypoint; LogAI runs without Mod Menu.
 	compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
+
+	// The watcher, the report and the translations. Java 8 code, shared with every
+	// other version of the mod.
+	implementation project(':core')
 }
 
 processResources {
@@ -50,6 +56,12 @@ java {
 }
 
 jar {
+	// The watcher runs as its own process, started with "java -cp <this jar>". Its
+	// classes and the translations have to be inside the jar, not merely on the mod's
+	// classpath - and the core has to be built before this task copies them.
+	dependsOn ':core:classes'
+	from project(':core').sourceSets.main.output
+
 	from("LICENSE") {
 		rename { "${it}_${project.base.archivesName.get()}" }
 	}

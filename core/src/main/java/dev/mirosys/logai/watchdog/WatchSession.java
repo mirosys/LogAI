@@ -1,15 +1,15 @@
 package dev.mirosys.logai.watchdog;
 
+import dev.mirosys.logai.config.AiProvider;
+import dev.mirosys.logai.config.Language;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Properties;
-
-import dev.mirosys.logai.config.AiProvider;
-import dev.mirosys.logai.config.Language;
 
 /**
  * Everything the watcher process needs to know, handed over as a file.
@@ -117,7 +117,7 @@ public final class WatchSession {
 	}
 
 	private static Path path(Properties p, String key) {
-		return Path.of(p.getProperty(key, "."));
+		return Paths.get(p.getProperty(key, "."));
 	}
 
 	private static boolean flag(Properties p, String key, boolean fallback) {
