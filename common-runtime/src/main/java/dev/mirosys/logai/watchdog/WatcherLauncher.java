@@ -8,10 +8,9 @@ import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
 
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.ModContainer;
 
 import dev.mirosys.logai.LogAI;
+import dev.mirosys.logai.Platform;
 
 /**
  * Spawns the watcher process. Runs inside Minecraft and is the only place where the mod
@@ -79,14 +78,10 @@ public final class WatcherLauncher {
 	 * instead, which works just as well on the classpath.
 	 */
 	private static Path findOwnJar() {
-		ModContainer container = FabricLoader.getInstance().getModContainer(LogAI.MOD_ID).orElse(null);
+		Path fromLoader = Platform.ownJar();
 
-		if (container != null) {
-			List<Path> origins = container.getOrigin().getPaths();
-
-			if (!origins.isEmpty()) {
-				return origins.get(0).toAbsolutePath();
-			}
+		if (fromLoader != null) {
+			return fromLoader;
 		}
 
 		try {

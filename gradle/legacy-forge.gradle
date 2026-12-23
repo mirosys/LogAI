@@ -1,0 +1,87 @@
+// Shared build logic for the Forge versions of the mod.
+//
+// 1.8.9 and 1.12.2 are mapped with MCP, where the names differ again from both Mojang's
+// and Legacy Fabric's. The screens are therefore drawn by their own small layer, while
+// the watcher, the report, the dialog, the settings and all sixteen translations are the
+// same code as on every other version.
+evaluationDependsOn(':core')
+
+version = "${rootProject.mod_version}+${project.minecraft_version}-forge"
+group = rootProject.maven_group
+
+base {
+	archivesName = rootProject.archives_base_name
+}
+
+sourceSets.main {
+	java.srcDir rootProject.file('common-runtime/src/main/java')
+	java.srcDir rootProject.file('compat/platform/forge/src/main/java')
+	java.srcDir rootProject.file('compat/log/log4j/src/main/java')
+	java.srcDir rootProject.file('legacy-client/src/main/java')
+	java.srcDir rootProject.file('compat/legacy/forge/src/main/java')
+	java.srcDir rootProject.file('compat/game/forge/src/main/java')
+	resources.srcDir rootProject.file('compat/legacy/forge/src/main/resources')
+}
+
+dependencies {
+	implementation project(':core')
+}
+
+// Forge reads the mod's version from the @Mod annotation, which has to be a constant at
+// compile time - so it is written out from the version in gradle.properties rather than
+// typed a second time where it could drift.
+def versionSourceDir = layout.buildDirectory.dir('generated/version')
+
+def writeModVersion = tasks.register('writeModVersion') {
+	inputs.property 'version', project.version
+	outputs.dir versionSourceDir
+
+	doLast {
+		def target = versionSourceDir.get().file('dev/mirosys/logai/legacy/ModVersion.java')
+				.asFile
+		target.parentFile.mkdirs()
+		target.text = """package dev.mirosys.logai.legacy;
+
+/** The mod's version, written out by the build. */
+public final class ModVersion {
+\tpublic static final String VERSION = "${project.version}";
+
+\tprivate ModVersion() {
+\t}
+}
+"""
+	}
+}
+
+sourceSets.main.java.srcDir writeModVersion
+
+processResources {
+	inputs.property 'version', project.version
+	inputs.property 'minecraft_version', project.minecraft_version
+
+	// The icon is the same file for every version and lives with the newer sources.
+	from(rootProject.file('common-client/src/main/resources/assets')) {
+		into 'assets'
+	}
+
+	filesMatching('mcmod.info') {
+		expand('version': project.version,
+				'minecraft_version': project.minecraft_version) {
+			escapeBackslash = true
+		}
+	}
+}
+
+java {
+	withSourcesJar()
+}
+
+jar {
+	// The watcher runs as its own process, started with "java -cp <this jar>".
+	dependsOn ':core:classes'
+	from project(':core').sourceSets.main.output
+
+	from(rootProject.file('LICENSE')) {
+		rename { "${it}_${rootProject.archives_base_name}" }
+	}
+}

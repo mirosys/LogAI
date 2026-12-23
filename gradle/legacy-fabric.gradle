@@ -34,12 +34,12 @@ loom {
 
 sourceSets.main {
 	java.srcDir rootProject.file('common-runtime/src/main/java')
+	java.srcDir rootProject.file('compat/platform/fabric/src/main/java')
 	java.srcDir rootProject.file('compat/log/log4j/src/main/java')
 	java.srcDir rootProject.file('legacy-client/src/main/java')
 	java.srcDir rootProject.file('compat/legacy/yarn/src/main/java')
 	java.srcDir rootProject.file('compat/game/legacy-yarn/src/main/java')
 	resources.srcDir rootProject.file('legacy-client/src/main/resources')
-	resources.srcDir rootProject.file('common-client/src/main/resources/assets')
 }
 
 dependencies {
@@ -51,6 +51,11 @@ dependencies {
 }
 
 processResources {
+	// The icon is the same file for every version and lives with the newer sources.
+	from(rootProject.file('common-client/src/main/resources/assets')) {
+		into 'assets'
+	}
+
 	inputs.property 'version', project.version
 	inputs.property 'minecraft_version', project.minecraft_version
 	inputs.property 'loader_requirement', project.loader_requirement

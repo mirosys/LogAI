@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
-import net.fabricmc.loader.api.FabricLoader;
 
 import dev.mirosys.logai.client.LanguageSupport;
 import dev.mirosys.logai.config.LogAIConfig;
@@ -52,13 +51,12 @@ public final class LogAIRuntime {
 		started = true;
 
 		try {
-			FabricLoader loader = FabricLoader.getInstance();
-			Path gameDir = loader.getGameDir();
+			Path gameDir = Platform.gameDir();
 			stateDir = gameDir.resolve("logai");
 			markerFile = stateDir.resolve("clean-exit");
-			modVersion = versionOf(LogAI.MOD_ID);
+			modVersion = Platform.modVersion();
 
-			config = LogAIConfig.load(loader.getConfigDir().resolve("logai.json"));
+			config = LogAIConfig.load(Platform.configDir().resolve("logai.json"));
 			// Every saved change should reach the watcher right away, not on the next start.
 			config.onSaved(LogAIRuntime::refreshWatchSession);
 			// Every screen from here on speaks the chosen language.
@@ -76,7 +74,7 @@ public final class LogAIRuntime {
 			LogAI.LOGGER.error("LogAI could not start up, crashes will not be reported", failure);
 
 			if (config == null) {
-				config = LogAIConfig.load(FabricLoader.getInstance().getConfigDir().resolve("logai.json"));
+				config = LogAIConfig.load(Platform.configDir().resolve("logai.json"));
 			}
 		}
 	}
@@ -144,8 +142,8 @@ public final class LogAIRuntime {
 		session.launcher = config.launcherOverride == null || config.launcherOverride.trim().isEmpty()
 				? LauncherDetector.detect(gameDir)
 				: config.launcherOverride;
-		session.minecraftVersion = versionOf("minecraft");
-		session.loaderVersion = versionOf("fabricloader");
+		session.minecraftVersion = Platform.gameVersion();
+		session.loaderVersion = Platform.loaderVersion();
 		session.modVersion = modVersion;
 		session.startedAt = System.currentTimeMillis();
 		applySettings(session);
@@ -255,9 +253,4 @@ public final class LogAIRuntime {
 		}
 	}
 
-	private static String versionOf(String modId) {
-		return FabricLoader.getInstance().getModContainer(modId)
-				.map(container -> container.getMetadata().getVersion().getFriendlyString())
-				.orElse("unknown");
-	}
 }

@@ -49,3 +49,5 @@ tasks.withType(JavaCompile).configureEach {
 	options.release = 8
 	options.encoding = 'UTF-8'
 }
+
+apply from: rootProject.file('gradle/legacy-forge.gradle')

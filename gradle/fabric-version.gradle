@@ -30,6 +30,7 @@ def modMenuVersion = project.findProperty('modmenu_version')?.toString()?.trim()
 sourceSets.main {
 	// The screens, the runtime and the entrypoints: the same files for every version.
 	java.srcDir rootProject.file('common-runtime/src/main/java')
+	java.srcDir rootProject.file('compat/platform/fabric/src/main/java')
 	java.srcDir rootProject.file('compat/log/slf4j/src/main/java')
 	java.srcDir rootProject.file('common-client/src/main/java')
 
