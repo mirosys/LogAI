@@ -180,7 +180,7 @@ public final class ReportBuilder {
 		out.append("Context:\n")
 				.append("- Launcher: ").append(session.launcher).append('\n')
 				.append("- Minecraft: ").append(session.minecraftVersion).append('\n')
-				.append("- Fabric Loader: ").append(session.loaderVersion).append('\n')
+				.append("- Mod loader: ").append(session.loaderVersion).append('\n')
 				.append("- Crash detected at: ").append(HUMAN_STAMP.format(crashedAt)).append('\n')
 				.append("- Collected by LogAI ").append(session.modVersion).append('\n');
 
