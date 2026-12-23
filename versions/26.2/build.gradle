@@ -1,0 +1,7 @@
+// One Minecraft version. Everything that is not version-specific lives in
+// common-client and core; this file says which Minecraft to build it against.
+plugins {
+	id 'net.fabricmc.fabric-loom'
+}
+
+apply from: rootProject.file('gradle/fabric-version.gradle')

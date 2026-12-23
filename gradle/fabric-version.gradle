@@ -1,0 +1,119 @@
+// Shared build logic for every Fabric version of the mod.
+//
+// Each versions/<minecraft> folder carries only its own gradle.properties; the rest -
+// the shared sources, the core, the resource expansion and the jar layout - is the same
+// everywhere and is described once, here.
+evaluationDependsOn(':core')
+
+/** Only written into the manifest where Mod Menu exists for this Minecraft version. */
+final String MOD_MENU_ENTRYPOINT = '''
+		"modmenu": [
+			"dev.mirosys.logai.client.LogAIModMenu"
+		],'''
+
+version = "${rootProject.mod_version}+${project.minecraft_version}"
+group = rootProject.maven_group
+
+base {
+	archivesName = rootProject.archives_base_name
+}
+
+repositories {
+	maven {
+		name = 'Terraformers'
+		url = 'https://maven.terraformersmc.com/'
+	}
+}
+
+def modMenuVersion = project.findProperty('modmenu_version')?.toString()?.trim()
+
+sourceSets.main {
+	// The screens, the runtime and the entrypoints: the same files for every version.
+	java.srcDir rootProject.file('common-client/src/main/java')
+
+	// Three things, and only three, were renamed or reshaped between 1.21.5 and 26.4:
+	// how a screen draws, how a key is read, and how a screen is opened. Each has one
+	// small class per shape, and these properties pick this version's three.
+	java.srcDir rootProject.file("compat/paint/${project.paint_layer}/src/main/java")
+	java.srcDir rootProject.file("compat/keys/${project.keys_layer}/src/main/java")
+	java.srcDir rootProject.file("compat/screens/${project.screen_layer}/src/main/java")
+	resources.srcDir rootProject.file('common-client/src/main/resources')
+}
+
+if (!modMenuVersion) {
+	// No Mod Menu for this Minecraft version, so nothing to hook into.
+	sourceSets.main.java.exclude '**/LogAIModMenu.java'
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+
+	// Versions before 26 are obfuscated. Mojang's own names are the ones 26 ships with,
+	// so using them everywhere keeps a single set of sources compiling against all of them.
+	if (project.hasProperty('official_mappings') && project.official_mappings.toBoolean()) {
+		mappings loom.officialMojangMappings()
+	}
+
+	// Where Minecraft is obfuscated, mod dependencies have to be remapped to the
+	// mappings in use; where it is not, there is nothing to remap and Loom does not
+	// even create those configurations.
+	def remapped = configurations.findByName('modImplementation') != null
+	def modImplementation = remapped ? 'modImplementation' : 'implementation'
+	def modCompileOnly = remapped ? 'modCompileOnly' : 'compileOnly'
+
+	add(modImplementation, "net.fabricmc:fabric-loader:${project.loader_version}")
+	add(modImplementation, "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}")
+
+	// Only needed to compile the settings entrypoint; LogAI runs without Mod Menu, and
+	// on versions it was never released for, that entrypoint is simply left out.
+	if (modMenuVersion) {
+		add(modCompileOnly, "com.terraformersmc:modmenu:$modMenuVersion")
+	}
+
+	implementation project(':core')
+}
+
+processResources {
+	inputs.property 'version', project.version
+	inputs.property 'minecraft_version', project.minecraft_version
+	inputs.property 'loader_requirement', project.loader_requirement
+	inputs.property 'minecraft_range', project.minecraft_range
+	inputs.property 'java_release', project.java_release
+	// Without this, a change from "no Mod Menu" to a version of it would leave the
+	// manifest as it was: the task would see no reason to run again.
+	inputs.property 'mod_menu', modMenuVersion ?: ''
+
+	filesMatching('fabric.mod.json') {
+		// escapeBackslash, or the template engine turns the \n in the description into
+		// real line breaks and leaves raw control characters inside a JSON string.
+		expand('version': project.version,
+				'minecraft_version': project.minecraft_version,
+				'loader_requirement': project.loader_requirement,
+				'mod_menu_entrypoint': modMenuVersion ? MOD_MENU_ENTRYPOINT : '',
+				'minecraft_range': project.minecraft_range,
+				'java_requirement': project.java_release) {
+			escapeBackslash = true
+		}
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = project.java_release.toInteger()
+	options.encoding = 'UTF-8'
+}
+
+java {
+	withSourcesJar()
+}
+
+jar {
+	// The watcher runs as its own process, started with "java -cp <this jar>". Its
+	// classes and the translations have to be inside the jar, not merely on the
+	// classpath of the mod.
+	dependsOn ':core:classes'
+	from project(':core').sourceSets.main.output
+
+	from(rootProject.file('LICENSE')) {
+		rename { "${it}_${rootProject.archives_base_name}" }
+	}
+}

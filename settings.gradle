@@ -7,6 +7,12 @@ pluginManagement {
 		mavenCentral()
 		gradlePluginPortal()
 	}
+
+	plugins {
+		// For the unobfuscated versions. The obfuscated ones pin an older Loom of their
+		// own, because the current one no longer builds against them.
+		id 'net.fabricmc.fabric-loom' version '1.20.2'
+	}
 }
 
 plugins {
@@ -15,4 +21,11 @@ plugins {
 
 rootProject.name = 'LogAI'
 
+// Everything that is not Minecraft: the watcher, the report and the translations.
 include 'core'
+
+// One module per Minecraft version. They all build the same sources; only the
+// properties next to each build file differ.
+['1.21.5', '1.21.8', '1.21.11', '26.1.2', '26.2', '26.3', '26.4.1'].each { minecraft ->
+	include ":versions:$minecraft"
+}

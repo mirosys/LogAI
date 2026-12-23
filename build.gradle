@@ -1,83 +1,28 @@
-plugins {
-	id 'net.fabricmc.fabric-loom' version '1.20.2'
-}
+// The root project builds nothing itself. The mod is built once per Minecraft version
+// in versions/<minecraft>, from the sources in common-client and core.
+//
+// Build every version:              ./gradlew build
+// Build one:                        ./gradlew :versions:26.4.1:build
+// Build and install into the test instance: ./gradlew install
 
-evaluationDependsOn(':core')
-
-version = project.mod_version
-group = project.maven_group
-
-base {
-	archivesName = project.archives_base_name
-}
-
-repositories {
-	maven {
-		name = "Terraformers"
-		url = "https://maven.terraformersmc.com/"
-	}
-}
-
-dependencies {
-	// Minecraft 26.x ships unobfuscated, so there are no mappings and no remapping here.
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-
-	// Only needed to compile the settings entrypoint; LogAI runs without Mod Menu.
-	compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
-
-	// The watcher, the report and the translations. Java 8 code, shared with every
-	// other version of the mod.
-	implementation project(':core')
-}
-
-processResources {
-	inputs.property "version", project.version
-	inputs.property "minecraft_version", project.minecraft_version
-	inputs.property "loader_version", project.loader_version
-
-	filesMatching("fabric.mod.json") {
-		expand "version": project.version,
-				"minecraft_version": project.minecraft_version,
-				"loader_version": project.loader_version
-	}
-}
-
-tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
-	it.options.encoding = "UTF-8"
-}
-
-java {
-	withSourcesJar()
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
-}
-
-jar {
-	// The watcher runs as its own process, started with "java -cp <this jar>". Its
-	// classes and the translations have to be inside the jar, not merely on the mod's
-	// classpath - and the core has to be built before this task copies them.
-	dependsOn ':core:classes'
-	from project(':core').sourceSets.main.output
-
-	from("LICENSE") {
-		rename { "${it}_${project.base.archivesName.get()}" }
-	}
-}
-
+def testVersion = (project.findProperty('test_version') ?: '26.4.1').toString()
 def modsDir = project.findProperty('mods_dir')?.toString()?.trim()
 def configFile = project.findProperty('logai_config')?.toString()?.trim()
-def jarName = { "${project.base.archivesName.get()}-${project.version}.jar" }
 
-// Copies the finished jar into a Minecraft instance, so a test is one launch away.
+tasks.register('build') {
+	description = 'Builds the mod for every supported Minecraft version.'
+	// ":versions" is only a folder in the tree and builds nothing of its own.
+	dependsOn subprojects.findAll { new File(it.projectDir, 'build.gradle').exists() }
+			.collect { "${it.path}:build" }
+}
+
+// Copies one version's jar into a Minecraft instance, so a test is one launch away.
 // Set mods_dir in ~/.gradle/gradle.properties; the project file leaves it empty.
 tasks.register('copyToMods', Copy) {
 	onlyIf { modsDir }
-	dependsOn tasks.named('jar')
-	from tasks.named('jar')
-	into modsDir ? file(modsDir) : layout.buildDirectory.dir("unused")
+	dependsOn ":versions:$testVersion:build"
+	from project(":versions:$testVersion").tasks.named('remapJar')
+	into modsDir ? file(modsDir) : layout.buildDirectory.dir('unused')
 
 	// Every jar of this mod goes first, the current version included.
 	//
@@ -89,7 +34,7 @@ tasks.register('copyToMods', Copy) {
 	// Deleting first breaks the link, so the new jar is a file of its own.
 	doFirst {
 		file(modsDir).listFiles()?.each { existing ->
-			if (!existing.name.startsWith("${project.base.archivesName.get()}-")
+			if (!existing.name.startsWith("${rootProject.archives_base_name}-")
 					|| !existing.name.endsWith('.jar')) {
 				return
 			}
@@ -103,7 +48,7 @@ tasks.register('copyToMods', Copy) {
 				logger.lifecycle("LogAI: removed ${existing.name}")
 			} else {
 				logger.warn("LogAI: could NOT remove ${existing.name} - close Minecraft, "
-						+ "otherwise the old jar stays in place")
+						+ 'otherwise the old jar stays in place')
 			}
 		}
 	}
@@ -119,15 +64,13 @@ tasks.register('resetLogAIConfig') {
 		def target = file(configFile)
 
 		if (target.exists() && target.delete()) {
-			logger.lifecycle("LogAI: reset ${target}")
+			logger.lifecycle("LogAI: reset $target")
 		}
 	}
 }
 
-tasks.named('build') {
-	finalizedBy 'copyToMods'
-}
-
-tasks.named('copyToMods') {
+tasks.register('install') {
+	description = "Builds $testVersion, puts it in the test instance and resets its config."
+	dependsOn 'copyToMods'
 	finalizedBy 'resetLogAIConfig'
 }

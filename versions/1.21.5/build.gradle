@@ -1,0 +1,16 @@
+// Minecraft before 26 is obfuscated, which the newest Loom no longer handles, so this
+// version pins its own.
+buildscript {
+	repositories {
+		maven { url = 'https://maven.fabricmc.net/' }
+		mavenCentral()
+		gradlePluginPortal()
+	}
+
+	dependencies {
+		classpath "net.fabricmc:fabric-loom:${loom_version}"
+	}
+}
+
+apply plugin: 'fabric-loom'
+apply from: rootProject.file('gradle/fabric-version.gradle')
