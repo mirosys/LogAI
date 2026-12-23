@@ -5,8 +5,9 @@ import java.util.List;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+
+import static dev.mirosys.logai.config.Strings.tr;
 
 /**
  * Settings that only work with some launchers, and therefore do not belong with the
@@ -19,24 +20,20 @@ public class ExperimentalScreen extends SetupScreen {
 	private EditBox launchLink;
 
 	public ExperimentalScreen(Screen parent) {
-		super(parent, "Experimental");
+		super(parent, tr("experimental.title"));
 	}
 
 	@Override
 	protected List<Component> body() {
 		return List.of(
-				Texts.warn("These only work with some launchers. Leave them empty if unsure."),
+				Texts.warn(tr("experimental.1")),
 				Texts.blank(),
-				Texts.term("Restart through the launcher.", " Normally LogAI restarts Minecraft"),
-				Texts.dim("itself, which works everywhere - but your launcher then no longer"),
-				Texts.dim("knows the game is running and shows the instance as stopped."),
+				Texts.term(tr("experimental.2"), " " + tr("experimental.3")),
 				Texts.blank(),
-				Texts.dim("If your launcher can be asked to start an instance by link, put that"),
-				Texts.dim("link here and LogAI will try it first. If nothing starts within twenty"),
-				Texts.dim("seconds, LogAI restarts the game itself, so you are never left waiting."),
+				Texts.dim(tr("experimental.4")),
 				Texts.blank(),
-				Texts.emphasis("Modrinth App:  modrinth://launch/instance/<instance id>"),
-				Texts.warn("Not yet confirmed to work - the app accepts the link but may ignore it."));
+				Texts.emphasis(tr("experimental.5")),
+				Texts.warn(tr("experimental.6")));
 	}
 
 	@Override
@@ -49,14 +46,15 @@ public class ExperimentalScreen extends SetupScreen {
 		int left = this.width / 2 - 170;
 		int top = this.buttonTop();
 
-		this.launchLink = new EditBox(this.font, left, top, 340, 20, Component.literal("Launch link"));
+		this.launchLink = new EditBox(this.font, left, top, 340, 20,
+				Component.literal(tr("experimental.field")));
 		this.launchLink.setMaxLength(512);
 		this.launchLink.setValue(this.config.launchLink == null ? "" : this.config.launchLink);
 		this.launchLink.setResponder(value -> this.config.launchLink = value.strip());
 		this.addRenderableWidget(this.launchLink);
 
 		this.addRenderableWidget(Button
-				.builder(Component.literal("Clear"), button -> {
+				.builder(Component.literal(tr("experimental.clear")), button -> {
 					this.launchLink.setValue("");
 					this.config.launchLink = "";
 				})
@@ -64,7 +62,7 @@ public class ExperimentalScreen extends SetupScreen {
 				.build());
 
 		this.addRenderableWidget(Button
-				.builder(CommonComponents.GUI_DONE, button -> this.onClose())
+				.builder(Component.literal(tr("common.done")), button -> this.onClose())
 				.bounds(left + 175, top + 26, 165, 20)
 				.build());
 	}
@@ -74,18 +72,18 @@ public class ExperimentalScreen extends SetupScreen {
 		String value = this.config.launchLink == null ? "" : this.config.launchLink.strip();
 
 		if (value.isEmpty()) {
-			return List.of(Texts.dim("Empty means LogAI restarts the game on its own."));
+			return List.of(Texts.dim(tr("experimental.footer.empty")));
 		}
 
 		// Just an id without a scheme is the most common mistake: the OS would take it for a
 		// file name, and the restart would silently do nothing.
 		if (!value.matches(LINK_PATTERN)) {
 			return List.of(
-					Texts.warn("That is not a link - it needs a scheme, like  name://something"),
-					Texts.dim("LogAI will ignore it and restart the game on its own."));
+					Texts.warn(tr("experimental.footer.invalid")),
+					Texts.dim(tr("experimental.footer.invalid.2")));
 		}
 
-		return List.of(Texts.dim("Looks like a link. LogAI will hand the restart to your launcher."));
+		return List.of(Texts.dim(tr("experimental.footer.ok")));
 	}
 
 	@Override

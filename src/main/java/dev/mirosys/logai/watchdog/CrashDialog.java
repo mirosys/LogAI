@@ -1,6 +1,7 @@
 package dev.mirosys.logai.watchdog;
 
 import java.awt.BorderLayout;
+import java.awt.ComponentOrientation;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Frame;
@@ -11,6 +12,7 @@ import java.awt.event.WindowEvent;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import javax.imageio.ImageIO;
@@ -26,6 +28,8 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
+
+import static dev.mirosys.logai.config.Strings.tr;
 
 /**
  * The window that appears after the game ended. It stays open until the user closes it -
@@ -52,7 +56,7 @@ public final class CrashDialog {
 			LocalDateTime crashedAt, boolean copiedAsFile, boolean canRestart) {
 		if (GraphicsEnvironment.isHeadless()) {
 			// No screen, nothing to show. The report is on disk regardless.
-			System.out.println("LogAI: crash report written to " + report);
+			System.out.println(tr("dialog.headless", report));
 			return Choice.NOTHING;
 		}
 
@@ -88,6 +92,8 @@ public final class CrashDialog {
 
 		JDialog dialog = new JDialog((Frame) null,
 				"LogAI - " + titleWord(kind) + " " + ReportBuilder.HUMAN_STAMP.format(crashedAt), false);
+		dialog.applyComponentOrientation(ComponentOrientation.getOrientation(
+				Locale.forLanguageTag(session.language.code())));
 		dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
 		dialog.setAlwaysOnTop(true);
 		applyIcon(dialog);
@@ -97,26 +103,24 @@ public final class CrashDialog {
 		content.add(new JLabel("<html><body style='width: 380px'>"
 				+ escape(message(ai, kind, copiedAsFile))
 				// Not every force-close is a problem; sometimes you just want out.
-				+ "<br><br>" + escape("If you closed the game on purpose and nothing was wrong, "
-						+ "you can simply ignore this window.")
-				+ "<br><br><span style='color:#666'>Saved to " + escape(report.toString())
+				+ "<br><br>" + escape(tr("dialog.ignorable"))
+				+ "<br><br><span style='color:#666'>" + escape(tr("dialog.saved", report))
 				+ "</span></body></html>"), BorderLayout.CENTER);
 
-		JCheckBox always = new JCheckBox("Always copy and open automatically, don't ask again");
+		JCheckBox always = new JCheckBox(tr("dialog.always"));
 		always.setAlignmentX(JPanel.LEFT_ALIGNMENT);
 
-		JCheckBox restart = new JCheckBox("Restart Minecraft when this window closes",
-				canRestart && session.autoRestart);
+		JCheckBox restart = new JCheckBox(tr("dialog.restart"), canRestart && session.autoRestart);
 		restart.setAlignmentX(JPanel.LEFT_ALIGNMENT);
 
 		if (!canRestart) {
 			restart.setEnabled(false);
-			restart.setText("Restart Minecraft (not available for this session)");
+			restart.setText(tr("dialog.restart.unavailable"));
 		}
 
-		JButton open = new JButton("Open " + ai + " in Browser");
-		JButton copyOnly = new JButton("Copy only");
-		JButton ignore = new JButton("Ignore");
+		JButton open = new JButton(tr("dialog.open", ai));
+		JButton copyOnly = new JButton(tr("dialog.copy"));
+		JButton ignore = new JButton(tr("dialog.ignore"));
 
 		Runnable finish = () -> {
 			choice[0] = new Choice(always.isSelected(), restart.isEnabled() && restart.isSelected());
@@ -185,31 +189,28 @@ public final class CrashDialog {
 	}
 
 	private static String message(String ai, ShutdownKind kind, boolean copiedAsFile) {
-		String opening = switch (kind) {
-			case CRASH -> "Minecraft just crashed. ";
-			case ALT_F4 -> "Minecraft was closed with Alt+F4. ";
-			case WINDOW_CLOSE -> "Minecraft was closed from outside the game. ";
-			case QUIT -> "Minecraft was closed normally, nothing went wrong. ";
-		};
+		String opening = tr(switch (kind) {
+			case CRASH -> "dialog.opening.crash";
+			case ALT_F4 -> "dialog.opening.altf4";
+			case WINDOW_CLOSE -> "dialog.opening.window";
+			case QUIT -> "dialog.opening.quit";
+		});
 
 		// After a normal quit there is no cause to find, just a log to look through.
-		String job = kind == ShutdownKind.QUIT ? "look through the log" : "analyse the cause";
+		String job = tr(kind == ShutdownKind.QUIT ? "dialog.job.look" : "dialog.job.analyse", ai);
 
-		String clipboard = copiedAsFile
-				? "The log file is on your clipboard, just paste it into the chat and send as is."
-				: "This system did not allow copying the file itself, so the log was copied as "
-						+ "plain text instead, just paste it into the chat and send as is.";
+		String clipboard = tr(copiedAsFile ? "dialog.clipboard.file" : "dialog.clipboard.text");
 
-		return opening + "Open " + ai + " in your browser and let it " + job + ". " + clipboard;
+		return opening + " " + job + " " + clipboard;
 	}
 
 	/** The word in the title bar; "crashed" would be a lie for three of the four cases. */
 	private static String titleWord(ShutdownKind kind) {
-		return switch (kind) {
-			case CRASH -> "crashed";
-			case ALT_F4, WINDOW_CLOSE -> "force-closed";
-			case QUIT -> "closed";
-		};
+		return tr(switch (kind) {
+			case CRASH -> "dialog.title.crashed";
+			case ALT_F4, WINDOW_CLOSE -> "dialog.title.forceclosed";
+			case QUIT -> "dialog.title.closed";
+		});
 	}
 
 	private static void applySystemLookAndFeel() {

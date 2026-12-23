@@ -4,6 +4,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
+import dev.mirosys.logai.config.Strings;
+
 /**
  * Small helpers for the screen text, using only the colours Minecraft's own menus use:
  * white for what matters, grey for the rest, yellow for the occasional hint.
@@ -38,6 +40,6 @@ public final class Texts {
 
 	/** The setup title: the name in white, the credit in grey. */
 	public static MutableComponent brand() {
-		return emphasis("LogAI").append(dim(" - by mirosys"));
+		return emphasis("LogAI").append(dim(" - " + Strings.tr("common.brand.by")));
 	}
 }

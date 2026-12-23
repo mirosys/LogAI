@@ -14,6 +14,8 @@ import java.util.stream.Stream;
 /**
  * Builds the text file the user pastes into the chat: the prompt first, then the log.
  */
+import dev.mirosys.logai.config.Language;
+
 public final class ReportBuilder {
 	/** Lines from the start of the log: Minecraft version, loader, and the full mod list. */
 	private static final int HEAD_LINES = 300;
@@ -51,6 +53,7 @@ public final class ReportBuilder {
 		StringBuilder out = new StringBuilder(64 * 1024);
 
 		appendPrompt(out, evidence);
+		appendAnswerLanguage(out, session.language);
 		appendFindings(out, evidence);
 		appendContext(out, session, evidence, crashedAt);
 		appendLog(out, session.logFile);
@@ -109,6 +112,23 @@ public final class ReportBuilder {
 						: "My Minecraft session just crashed. ")
 				.append("Analyse this log file, tell me exactly what caused it and what I need to ")
 				.append("do to fix it.\n\n");
+	}
+
+	/**
+	 * The one line that makes the report bilingual.
+	 *
+	 * <p>Everything else in this file stays English on purpose: the log is English, the
+	 * mod names are English, and that is what every AI reads best. Only the answer comes
+	 * back in the language the user actually reads.
+	 */
+	private static void appendAnswerLanguage(StringBuilder out, Language language) {
+		if (language == null || language == Language.ENGLISH || language == Language.AUTO) {
+			return;
+		}
+
+		out.append("Answer in ").append(language.englishName())
+				.append(". This file is written in English because the log is, but write your ")
+				.append("whole reply in ").append(language.englishName()).append(".\n\n");
 	}
 
 	/**

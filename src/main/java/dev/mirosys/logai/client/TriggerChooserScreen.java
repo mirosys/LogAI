@@ -5,8 +5,9 @@ import java.util.List;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+
+import static dev.mirosys.logai.config.Strings.tr;
 
 /**
  * The four kinds of shutdown, each with its own on/off switch.
@@ -25,32 +26,30 @@ public class TriggerChooserScreen extends SetupScreen {
 	private final boolean finishesSetup;
 
 	private TriggerChooserScreen(Screen parent, Component doneLabel, boolean finishesSetup) {
-		super(parent, "What should get you a report");
+		super(parent, tr("triggers.title"));
 		this.doneLabel = doneLabel;
 		this.finishesSetup = finishesSetup;
 	}
 
 	/** Last setup step: the button leads into the game. */
 	public static TriggerChooserScreen forSetup(Screen parent) {
-		return new TriggerChooserScreen(parent, Component.literal("Finish and play"), true);
+		return new TriggerChooserScreen(parent, Component.literal(tr("triggers.finish")), true);
 	}
 
 	/** Settings sub-screen: the button leads back. */
 	public static TriggerChooserScreen forSettings(Screen parent) {
-		return new TriggerChooserScreen(parent, CommonComponents.GUI_DONE, false);
+		return new TriggerChooserScreen(parent, Component.literal(tr("common.done")), false);
 	}
 
 	@Override
 	protected List<Component> body() {
 		return List.of(
-				Texts.emphasis("Minecraft can end in four ways, and LogAI can tell them apart."),
+				Texts.emphasis(tr("triggers.intro")),
 				Texts.blank(),
-				Texts.term("Crash", " - the game died on its own, or was killed while frozen."),
-				Texts.term("Alt+F4", " - recognised by the key press, as long as the game still"),
-				Texts.dim("            responded to input at that moment."),
-				Texts.term("Window closed", " - the X on the window, or the task manager. Those two"),
-				Texts.dim("            send the exact same signal, so nothing can tell them apart."),
-				Texts.term("Quit", " - the quit button inside the game. Almost always harmless."));
+				Texts.term(tr("triggers.crash.term"), " " + tr("triggers.crash.rest")),
+				Texts.term(tr("triggers.altf4.term"), " " + tr("triggers.altf4.rest")),
+				Texts.term(tr("triggers.window.term"), " " + tr("triggers.window.rest")),
+				Texts.term(tr("triggers.quit.term"), " " + tr("triggers.quit.rest")));
 	}
 
 	@Override
@@ -70,21 +69,21 @@ public class TriggerChooserScreen extends SetupScreen {
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.triggerOnCrash)
 				.create(left, top, WIDTH, 20,
-						Texts.emphasis("Crashes").append(Texts.dim(" (recommended)")),
+						Texts.emphasis(tr("triggers.row.crash")).append(Texts.dim(" " + tr("triggers.row.crash.hint"))),
 						(button, value) -> this.config.triggerOnCrash = value));
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.triggerOnAltF4)
-				.create(left, top + rowHeight, WIDTH, 20, Component.literal("Alt+F4"),
+				.create(left, top + rowHeight, WIDTH, 20, Component.literal(tr("triggers.row.altf4")),
 						(button, value) -> this.config.triggerOnAltF4 = value));
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.triggerOnWindowClose)
 				.create(left, top + 2 * rowHeight, WIDTH, 20,
-						Component.literal("Window closed / task manager"),
+						Component.literal(tr("triggers.row.window")),
 						(button, value) -> this.config.triggerOnWindowClose = value));
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.triggerOnQuit)
 				.create(left, top + 3 * rowHeight, WIDTH, 20,
-						Texts.emphasis("Normal quits").append(Texts.warn(" (not recommended)")),
+						Texts.emphasis(tr("triggers.row.quit")).append(Texts.warn(" " + tr("triggers.row.quit.hint"))),
 						(button, value) -> this.config.triggerOnQuit = value));
 
 		this.addRenderableWidget(Button
@@ -100,9 +99,8 @@ public class TriggerChooserScreen extends SetupScreen {
 		}
 
 		return List.of(
-				Texts.dim("You can change all of this later, and pick a different AI:"),
-				Texts.emphasis("Mods -> LogAI -> the settings button")
-						.append(Texts.dim("  (needs the Mod Menu mod)")));
+				Texts.dim(tr("triggers.footer.1")),
+				Texts.emphasis(tr("triggers.footer.2")).append(Texts.dim("  " + tr("triggers.footer.3"))));
 	}
 
 	private void leave() {

@@ -6,12 +6,13 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 import dev.mirosys.logai.LogAIRuntime;
 import dev.mirosys.logai.config.LogAIConfig;
 import dev.mirosys.logai.watchdog.UriOpener;
+
+import static dev.mirosys.logai.config.Strings.tr;
 
 /**
  * The settings screen, reached through Mod Menu.
@@ -25,7 +26,7 @@ public class LogAISettingsScreen extends Screen {
 	/**
 	 * How the rows are placed, picked to suit the window.
 	 *
-	 * <p>Nine rows of buttons need their room, and a small window - Minecraft started
+	 * <p>Ten rows of buttons need their room, and a small window - Minecraft started
 	 * windowed on a laptop, or a large GUI scale - does not have it. So the spacing is
 	 * tightened step by step, the warning line goes, and in the end the Done button
 	 * follows the list instead of sitting at the bottom of the screen.
@@ -40,7 +41,7 @@ public class LogAISettingsScreen extends Screen {
 
 		/** The index of the test button: right after the warning line, where there is one. */
 		int testRow() {
-			return this.warning ? 8 : 7;
+			return this.warning ? 9 : 8;
 		}
 
 		int bottom() {
@@ -72,12 +73,6 @@ public class LogAISettingsScreen extends Screen {
 
 	private Layout layout = Layout.fit(240);
 
-	private static final List<Component> AI_CHOOSER_BODY = List.of(
-			Texts.dim("The AI that opens when Minecraft crashes."),
-			Texts.blank(),
-			Texts.dim("You need to be signed in to it in your browser -"),
-			Texts.dim("LogAI never handles your account itself."));
-
 	private final Screen parent;
 	private final LogAIConfig config = LogAIRuntime.config();
 
@@ -94,55 +89,63 @@ public class LogAISettingsScreen extends Screen {
 		int rowHeight = this.layout.rowHeight();
 
 		this.addRenderableWidget(Button
-				.builder(Texts.dim("AI of choice:  ").append(Texts.emphasis(this.config.provider().displayName())),
+				.builder(Texts.dim(tr("settings.ai") + "  ").append(Texts.emphasis(this.config.provider().displayName())),
 						button -> this.minecraft.setScreenAndShow(new AiChooserScreen(this,
-								Component.literal("AI of choice"), AI_CHOOSER_BODY,
+								Component.literal(tr("settings.ai.title")), aiChooserBody(),
 								provider -> this.minecraft.setScreenAndShow(this))))
 				.bounds(left, top, WIDTH, 20)
 				.build());
 
 		this.addRenderableWidget(Button
-				.builder(Texts.dim("What gets you a report:  ").append(Texts.emphasis(enabledTriggers() + " of 4")),
+				.builder(Texts.dim(tr("settings.triggers") + "  ")
+								.append(Texts.emphasis(tr("settings.triggers.count", enabledTriggers()))),
 						button -> this.minecraft.setScreenAndShow(TriggerChooserScreen.forSettings(this)))
 				.bounds(left, top + rowHeight, WIDTH, 20)
 				.build());
 
+		this.addRenderableWidget(Button
+				.builder(Texts.dim(tr("settings.language") + "  ").append(Texts.emphasis(LanguageChooserScreen.currentName())),
+						button -> this.minecraft.setScreenAndShow(new LanguageChooserScreen(this)))
+				.bounds(left, top + 2 * rowHeight, WIDTH, 20)
+				.build());
+
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.autoOpen)
-				.create(left, top + 2 * rowHeight, WIDTH, 20,
-						Component.literal("Copy and open automatically"),
+				.create(left, top + 3 * rowHeight, WIDTH, 20,
+						Component.literal(tr("settings.autoopen")),
 						(button, value) -> this.config.autoOpen = value));
 
 		this.addRenderableWidget(CycleButton.onOffBuilder(this.config.autoRestart)
-				.create(left, top + 3 * rowHeight, WIDTH, 20,
-						Component.literal("Restart after a crash"),
+				.create(left, top + 4 * rowHeight, WIDTH, 20,
+						Component.literal(tr("settings.autorestart")),
 						(button, value) -> this.config.autoRestart = value));
 
 		this.addRenderableWidget(Button
-				.builder(Component.literal("Make sure I am signed in"),
+				.builder(Component.literal(tr("settings.signin")),
 						button -> UriOpener.open(this.config.provider().loginUrl()))
-				.bounds(left, top + 4 * rowHeight, WIDTH, 20)
+				.bounds(left, top + 5 * rowHeight, WIDTH, 20)
 				.build());
 
 		this.addRenderableWidget(Button
-				.builder(Component.literal("Run setup again"), button -> {
+				.builder(Component.literal(tr("settings.setup.again")), button -> {
 					this.config.save();
 					this.minecraft.setScreenAndShow(SetupIntroScreen.create(this.parent));
 				})
-				.bounds(left, top + 5 * rowHeight, WIDTH, 20)
+				.bounds(left, top + 6 * rowHeight, WIDTH, 20)
 				.build());
 
 		boolean linkSet = this.config.launchLink != null && !this.config.launchLink.isBlank();
 		this.addRenderableWidget(Button
-				.builder(Texts.dim("Experimental").append(linkSet ? Texts.emphasis(":  1 in use") : Component.empty()),
+				.builder(Texts.dim(tr("settings.experimental"))
+								.append(linkSet ? Texts.emphasis(":  " + tr("settings.experimental.inuse")) : Component.empty()),
 						button -> {
 							this.config.save();
 							this.minecraft.setScreenAndShow(new ExperimentalScreen(this));
 						})
-				.bounds(left, top + 6 * rowHeight, WIDTH, 20)
+				.bounds(left, top + 7 * rowHeight, WIDTH, 20)
 				.build());
 
 		this.addRenderableWidget(Button
-				.builder(Texts.warn("Test: crash this game now"), button -> {
+				.builder(Texts.warn(tr("settings.test")), button -> {
 					// halt() skips the orderly shutdown, so to the watcher this looks exactly
 					// like a real hard crash.
 					this.config.save();
@@ -153,9 +156,17 @@ public class LogAISettingsScreen extends Screen {
 				.build());
 
 		this.addRenderableWidget(Button
-				.builder(CommonComponents.GUI_DONE, button -> this.onClose())
+				.builder(Component.literal(tr("common.done")), button -> this.onClose())
 				.bounds(left, this.layout.doneY(), WIDTH, 20)
 				.build());
+	}
+
+	private static List<Component> aiChooserBody() {
+		return List.of(
+				Texts.dim(tr("settings.ai.body.1")),
+				Texts.blank(),
+				Texts.dim(tr("settings.ai.body.2")),
+				Texts.dim(tr("settings.ai.body.3")));
 	}
 
 	private int enabledTriggers() {
@@ -187,12 +198,10 @@ public class LogAISettingsScreen extends Screen {
 				Math.max(4, this.layout.top() - 34), 0xFFFFFFFF);
 
 		if (this.layout.warning()) {
-			graphics.centeredText(this.font,
-					Texts.dim("Settings are stored per instance, in config/logai.json"),
+			graphics.centeredText(this.font, Texts.dim(tr("settings.stored")),
 					centerX, this.layout.top() - 20, 0xFFA0A0A0);
-			graphics.centeredText(this.font,
-					Texts.warn("The test button closes Minecraft on purpose. Save your world first."),
-					centerX, this.layout.top() + 7 * this.layout.rowHeight() + 8, 0xFFA0A0A0);
+			graphics.centeredText(this.font, Texts.warn(tr("settings.test.warning")),
+					centerX, this.layout.top() + 8 * this.layout.rowHeight() + 8, 0xFFA0A0A0);
 		}
 	}
 }

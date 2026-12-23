@@ -15,6 +15,8 @@ import java.util.Optional;
  *
  * <p>Usage: {@code java -cp logai.jar dev.mirosys.logai.watchdog.CrashWatcher <session.properties>}
  */
+import dev.mirosys.logai.config.Strings;
+
 public final class CrashWatcher {
 	/**
 	 * Short pause after the process is gone. On a crash the JVM sometimes writes its last
@@ -50,6 +52,8 @@ public final class CrashWatcher {
 			// The user may have changed settings in-game after this process started. The
 			// mod rewrites the session file on every save, so re-read it now.
 			session = reread(sessionFile, session);
+			// Including the language: the dialog this process shows has to speak it too.
+			Strings.use(session.language);
 
 			// Read both logs once and hand the result around: the kind of shutdown and the
 			// report depend on what is in them. The crash report is regularly in the

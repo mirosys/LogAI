@@ -1,13 +1,16 @@
 package dev.mirosys.logai.client;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 import dev.mirosys.logai.LogAIRuntime;
 import dev.mirosys.logai.config.LogAIConfig;
+import dev.mirosys.logai.config.Strings;
 
 /**
  * Common ground for the setup steps and the settings sub-screens.
@@ -118,8 +121,9 @@ public abstract class SetupScreen extends Screen {
 		}
 
 		if (band.showHint()) {
-			graphics.centeredText(this.font, Component.literal("v  scroll for the rest  ("
-					+ last + " of " + band.lines().size() + " lines)"), centerX, y, HINT_COLOR);
+			graphics.centeredText(this.font,
+					Component.literal(Strings.tr("common.scroll", last, band.lines().size())),
+					centerX, y, HINT_COLOR);
 		}
 
 		this.drawFooter(graphics, centerX);
@@ -132,12 +136,28 @@ public abstract class SetupScreen extends Screen {
 			return;
 		}
 
-		int footerY = this.buttonTop() - 12 - footer.size() * LINE_HEIGHT;
+		List<FormattedCharSequence> lines = this.wrap(footer);
+		int footerY = this.footerTop();
 
-		for (Component line : footer) {
+		for (FormattedCharSequence line : lines) {
 			graphics.centeredText(this.font, line, centerX, footerY, FOOTER_COLOR);
 			footerY += LINE_HEIGHT;
 		}
+	}
+
+	/**
+	 * Where the footer starts, which is also where the band has to stop. The footer has
+	 * the smaller claim on the space but the stronger one on the place: it belongs
+	 * directly above the buttons, so the band gives way to it, not the other way round.
+	 */
+	private int footerTop() {
+		List<Component> footer = this.footer();
+
+		if (footer.isEmpty()) {
+			return this.buttonTop();
+		}
+
+		return this.buttonTop() - 12 - this.wrap(footer).size() * LINE_HEIGHT;
 	}
 
 	/**
@@ -148,11 +168,18 @@ public abstract class SetupScreen extends Screen {
 	 */
 	private Band band() {
 		int top = this.tight() ? BAND_TOP_TIGHT : BAND_TOP;
-		int room = this.buttonTop() - GAP_ABOVE_BUTTONS - top;
-		List<Component> lines = this.body();
+		int room = this.footerTop() - GAP_ABOVE_BUTTONS - top;
+
+		if (room < heightOf(1)) {
+			// Not even one line fits. Showing it anyway would paint it over the buttons,
+			// which is worse than showing nothing: the buttons are the point of the screen.
+			return new Band(top, top, 0, 0, false, List.of());
+		}
+
+		List<FormattedCharSequence> lines = this.wrap(this.body());
 
 		if (heightOf(lines.size()) > room) {
-			lines = lines.stream().filter(line -> !line.getString().isBlank()).toList();
+			lines = this.wrap(this.body().stream().filter(line -> !line.getString().isBlank()).toList());
 		}
 
 		int fits = Math.max(1, (room - 2 * BAND_PADDING) / LINE_HEIGHT);
@@ -163,9 +190,32 @@ public abstract class SetupScreen extends Screen {
 		int hidden = Math.max(0, lines.size() - capacity);
 		// At the very smallest window sizes not even the hint fits; scrolling still works.
 		int shown = Math.min(capacity + (hidden > 0 ? 1 : 0), fits);
-		int bottom = Math.min(top + heightOf(shown), this.buttonTop() - GAP_ABOVE_BUTTONS);
+		int bottom = Math.min(top + heightOf(shown), this.footerTop() - GAP_ABOVE_BUTTONS);
 
 		return new Band(top, bottom, capacity, hidden, shown > capacity, lines);
+	}
+
+	/**
+	 * Breaks the body lines to the band's width.
+	 *
+	 * <p>The English text is written to fit as it is, but a translation of the same
+	 * sentence can be half as long again, and centred text does not wrap by itself - it
+	 * would simply run out past both edges of the band.
+	 */
+	private List<FormattedCharSequence> wrap(List<Component> body) {
+		List<FormattedCharSequence> wrapped = new ArrayList<>(body.size());
+
+		for (Component line : body) {
+			if (line.getString().isBlank()) {
+				// A spacer. Splitting it would drop it, and the text would lose its rhythm.
+				wrapped.add(FormattedCharSequence.EMPTY);
+				continue;
+			}
+
+			wrapped.addAll(this.font.split(line, 2 * BAND_HALF_WIDTH - 2 * BAND_PADDING));
+		}
+
+		return wrapped;
 	}
 
 	private static int heightOf(int lines) {
@@ -184,6 +234,6 @@ public abstract class SetupScreen extends Screen {
 
 	/** The band as it is actually drawn: where it sits and how much of the body it holds. */
 	private record Band(int top, int bottom, int capacity, int hidden, boolean showHint,
-			List<Component> lines) {
+			List<FormattedCharSequence> lines) {
 	}
 }

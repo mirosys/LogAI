@@ -2,12 +2,14 @@ package dev.mirosys.logai;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
 import net.fabricmc.loader.api.FabricLoader;
 
+import dev.mirosys.logai.client.LanguageSupport;
 import dev.mirosys.logai.config.LogAIConfig;
 import dev.mirosys.logai.watchdog.LauncherDetector;
 import dev.mirosys.logai.watchdog.RestartCommand;
@@ -58,6 +60,8 @@ public final class LogAIRuntime {
 			config = LogAIConfig.load(loader.getConfigDir().resolve("logai.json"));
 			// Every saved change should reach the watcher right away, not on the next start.
 			config.onSaved(LogAIRuntime::refreshWatchSession);
+			// Every screen from here on speaks the chosen language.
+			LanguageSupport.refresh();
 			applyPendingAutoOpen();
 
 			// Leftovers from the previous session mean nothing to this one.
@@ -131,7 +135,10 @@ public final class LogAIRuntime {
 		session.logFile = gameDir.resolve("logs").resolve("latest.log");
 		session.markerFile = markerFile;
 		session.testMarkerFile = stateDir.resolve("test-crash");
-		session.restartCommandFile = stateDir.resolve("restart-command");
+		// One file per process. Two games can overlap - closing one while the next is
+		// already starting - and the watcher deletes this file when it is done with it.
+		// A shared name would have the older watcher delete the younger game's command.
+		session.restartCommandFile = stateDir.resolve("restart-command-" + session.pid);
 		session.reportDir = stateDir.resolve("reports");
 		session.launcher = config.launcherOverride == null || config.launcherOverride.isBlank()
 				? LauncherDetector.detect(gameDir)
@@ -142,6 +149,7 @@ public final class LogAIRuntime {
 		session.startedAt = System.currentTimeMillis();
 		applySettings(session);
 
+		forgetAbandonedRestartCommands(session.restartCommandFile);
 		captureRestartCommand(session.restartCommandFile);
 
 		try {
@@ -153,6 +161,8 @@ public final class LogAIRuntime {
 
 	private static void applySettings(WatchSession target) {
 		target.provider = config.provider();
+		// Resolved here: the watcher process has no Minecraft to ask what AUTO means.
+		target.language = LanguageSupport.resolved();
 		target.autoOpen = config.autoOpen;
 		target.autoRestart = config.autoRestart;
 		target.launchLink = config.launchLink == null ? "" : config.launchLink;
@@ -180,6 +190,23 @@ public final class LogAIRuntime {
 			session.write(sessionFile);
 		} catch (IOException e) {
 			LogAI.LOGGER.warn("Could not hand the changed settings to the watcher", e);
+		}
+	}
+
+	/**
+	 * Clears out restart commands of games that are long gone. The watcher deletes its
+	 * own when it is finished, but a watcher that was killed leaves one behind, and the
+	 * file holds the full command line - no reason to keep that lying around.
+	 */
+	private static void forgetAbandonedRestartCommands(Path mine) {
+		try (DirectoryStream<Path> files = Files.newDirectoryStream(stateDir, "restart-command-*")) {
+			for (Path file : files) {
+				if (!file.equals(mine)) {
+					Files.deleteIfExists(file);
+				}
+			}
+		} catch (IOException | RuntimeException e) {
+			LogAI.LOGGER.debug("Could not clear out old restart commands", e);
 		}
 	}
 

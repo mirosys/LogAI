@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 import dev.mirosys.logai.config.AiProvider;
+import dev.mirosys.logai.config.Language;
 
 /**
  * Everything the watcher process needs to know, handed over as a file.
@@ -29,6 +30,8 @@ public final class WatchSession {
 	public Path reportDir;
 
 	public AiProvider provider = AiProvider.CLAUDE;
+	/** Already resolved: the watcher has no Minecraft to ask what AUTO means. */
+	public Language language = Language.ENGLISH;
 	public boolean autoOpen;
 	public boolean autoRestart;
 	/** Experimental: a launcher link to restart through; empty means restart directly. */
@@ -56,6 +59,7 @@ public final class WatchSession {
 		p.setProperty("restartCommandFile", absolute(restartCommandFile));
 		p.setProperty("reportDir", absolute(reportDir));
 		p.setProperty("provider", provider.name());
+		p.setProperty("language", language.code());
 		p.setProperty("autoOpen", Boolean.toString(autoOpen));
 		p.setProperty("autoRestart", Boolean.toString(autoRestart));
 		p.setProperty("launchLink", launchLink == null ? "" : launchLink);
@@ -92,6 +96,7 @@ public final class WatchSession {
 		s.restartCommandFile = path(p, "restartCommandFile");
 		s.reportDir = path(p, "reportDir");
 		s.provider = AiProvider.byName(p.getProperty("provider"), AiProvider.CLAUDE);
+		s.language = Language.byCode(p.getProperty("language"), Language.ENGLISH);
 		s.autoOpen = flag(p, "autoOpen", false);
 		s.autoRestart = flag(p, "autoRestart", false);
 		s.launchLink = p.getProperty("launchLink", "");

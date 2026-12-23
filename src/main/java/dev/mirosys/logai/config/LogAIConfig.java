@@ -21,6 +21,8 @@ public final class LogAIConfig {
 	public String setupVersion = "";
 	/** The chosen AI, by enum name. */
 	public String provider = AiProvider.CLAUDE.name();
+	/** The chosen language, by enum name. AUTO follows Minecraft's own setting. */
+	public String language = Language.AUTO.name();
 	/** Copy and open the browser without asking. */
 	public boolean autoOpen = false;
 	/** Restart Minecraft after a crash. */

@@ -9,6 +9,8 @@ import net.minecraft.network.chat.Component;
 
 import dev.mirosys.logai.config.AiProvider;
 
+import static dev.mirosys.logai.config.Strings.tr;
+
 /**
  * The open list of AI services. Clicking one picks it and moves on - the same screen in
  * the setup as in the settings.
@@ -56,7 +58,7 @@ public class AiChooserScreen extends SetupScreen {
 			AiProvider provider = providers[i];
 			// Mark the current choice, so the settings show where you stand.
 			Component label = provider == current
-					? Texts.emphasis(provider.displayName()).append(Texts.dim("  (current)"))
+					? Texts.emphasis(provider.displayName()).append(Texts.dim("  " + tr("common.current")))
 					: Component.literal(provider.displayName());
 
 			this.addRenderableWidget(Button

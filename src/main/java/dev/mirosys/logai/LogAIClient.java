@@ -12,8 +12,11 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 
+import dev.mirosys.logai.client.LanguageChooserScreen;
+import dev.mirosys.logai.client.LanguageSupport;
 import dev.mirosys.logai.client.SetupIntroScreen;
 import dev.mirosys.logai.client.SetupUpdateScreen;
 import dev.mirosys.logai.config.LogAIConfig;
@@ -139,6 +142,24 @@ public final class LogAIClient implements ClientModInitializer {
 	}
 
 	/**
+	 * Where the setup starts.
+	 *
+	 * <p>The language question is only worth asking when Minecraft is set to a language
+	 * LogAI does not speak. Everyone else is already answered: Automatic follows the
+	 * game, and the setting is still there in the settings for anyone who wants the mod
+	 * in a different language than the game.
+	 */
+	private static Screen firstScreen(LogAIConfig config, Screen parent) {
+		if (config.setupCompletedBefore()) {
+			return new SetupUpdateScreen(parent);
+		}
+
+		return LanguageSupport.minecraftLanguageIsCovered()
+				? SetupIntroScreen.create(parent)
+				: LanguageChooserScreen.forSetup(parent);
+	}
+
+	/**
 	 * Shows the setup on the first start and after every version change - then only as a
 	 * short question whether to keep the existing settings.
 	 */
@@ -152,9 +173,7 @@ public final class LogAIClient implements ClientModInitializer {
 
 			if (screen instanceof TitleScreen) {
 				setupShown = true;
-				client.setScreenAndShow(config.setupCompletedBefore()
-						? new SetupUpdateScreen(screen)
-						: SetupIntroScreen.create(screen));
+				client.setScreenAndShow(firstScreen(config, screen));
 			}
 		});
 	}

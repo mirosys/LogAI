@@ -6,27 +6,30 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import static dev.mirosys.logai.config.Strings.tr;
+
 /**
  * Step 1: explain what the mod does and let the user pick an AI. Picking one is the
  * "continue" button.
  */
 public final class SetupIntroScreen {
-	private static final List<Component> BODY = List.of(
-			Texts.emphasis("LogAI watches this Minecraft instance from a separate process."),
-			Texts.blank(),
-			Texts.dim("When the game crashes it collects the log, puts it on your clipboard"),
-			Texts.dim("and offers to open the AI of your choice, so it can tell you what broke."),
-			Texts.blank(),
-			Texts.term("Nothing is uploaded by the mod itself.", " It never asks for a password"),
-			Texts.dim("or an API key. You paste the log yourself, into your own account."),
-			Texts.blank(),
-			Texts.warn("Which AI do you want to use?"));
-
 	private SetupIntroScreen() {
 	}
 
+	private static List<Component> body() {
+		return List.of(
+				Texts.emphasis(tr("setup.intro.1")),
+				Texts.blank(),
+				Texts.dim(tr("setup.intro.2")),
+				Texts.dim(tr("setup.intro.3")),
+				Texts.blank(),
+				Texts.term(tr("setup.intro.4"), " " + tr("setup.intro.5")),
+				Texts.blank(),
+				Texts.warn(tr("setup.intro.6")));
+	}
+
 	public static Screen create(Screen parent) {
-		return new AiChooserScreen(parent, Texts.brand(), BODY,
+		return new AiChooserScreen(parent, Texts.brand(), body(),
 				provider -> Minecraft.getInstance().setScreenAndShow(new SetupSignInScreen(parent)));
 	}
 }

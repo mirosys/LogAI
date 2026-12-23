@@ -8,6 +8,8 @@ import net.minecraft.network.chat.Component;
 
 import dev.mirosys.logai.watchdog.UriOpener;
 
+import static dev.mirosys.logai.config.Strings.tr;
+
 /**
  * Step 2: insist that the user is signed in.
  *
@@ -19,7 +21,7 @@ public class SetupSignInScreen extends SetupScreen {
 	private boolean openedLoginPage;
 
 	public SetupSignInScreen(Screen parent) {
-		super(parent, "Sign in first");
+		super(parent, tr("setup.signin.title"));
 	}
 
 	@Override
@@ -28,19 +30,19 @@ public class SetupSignInScreen extends SetupScreen {
 
 		if (this.openedLoginPage) {
 			return List.of(
-					Texts.emphasis(ai + " should now be open in your browser."),
+					Texts.emphasis(tr("setup.signin.opened.1", ai)),
 					Texts.blank(),
-					Texts.dim("Sign in there, then come back and finish the setup."),
-					Texts.dim("You will not be asked again until the next update."));
+					Texts.dim(tr("setup.signin.opened.2")),
+					Texts.dim(tr("setup.signin.opened.3")));
 		}
 
 		return List.of(
-				Texts.dim("You picked ").append(Texts.emphasis(ai)),
+				Texts.dim(tr("setup.signin.picked") + " ").append(Texts.emphasis(ai)),
 				Texts.blank(),
-				Texts.warn("LogAI is useless in the moment it matters if you are not signed in."),
-				Texts.dim("The crash would send you to a login page instead of an answer."),
+				Texts.warn(tr("setup.signin.warning")),
+				Texts.dim(tr("setup.signin.warning.2")),
 				Texts.blank(),
-				Texts.dim("Take twenty seconds now and make sure you are signed in."));
+				Texts.dim(tr("setup.signin.ask")));
 	}
 
 	@Override
@@ -50,20 +52,20 @@ public class SetupSignInScreen extends SetupScreen {
 
 		if (this.openedLoginPage) {
 			this.addRenderableWidget(Button
-					.builder(Component.literal("Open it again"),
+					.builder(Component.literal(tr("setup.signin.open.again")),
 							button -> UriOpener.open(this.config.provider().loginUrl()))
 					.bounds(left, top, 260, 20)
 					.build());
 
 			this.addRenderableWidget(Button
-					.builder(Component.literal("Done, I am signed in"), button -> this.next())
+					.builder(Component.literal(tr("setup.signin.done")), button -> this.next())
 					.bounds(left, top + 30, 260, 20)
 					.build());
 			return;
 		}
 
 		this.addRenderableWidget(Button
-				.builder(Component.literal("No, let me sign in"), button -> {
+				.builder(Component.literal(tr("setup.signin.no")), button -> {
 					UriOpener.open(this.config.provider().loginUrl());
 					this.openedLoginPage = true;
 					this.rebuildWidgets();
@@ -72,13 +74,13 @@ public class SetupSignInScreen extends SetupScreen {
 				.build());
 
 		this.addRenderableWidget(Button
-				.builder(Component.literal("Yes, I am already signed in (not recommended)"),
+				.builder(Component.literal(tr("setup.signin.yes")),
 						button -> this.next())
 				.bounds(left, top + 24, 260, 20)
 				.build());
 
 		this.addRenderableWidget(Button
-				.builder(Component.literal("Back"),
+				.builder(Component.literal(tr("common.back")),
 						button -> this.minecraft.setScreenAndShow(SetupIntroScreen.create(this.parent)))
 				.bounds(left, top + 54, 260, 20)
 				.build());
