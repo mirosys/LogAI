@@ -25,6 +25,21 @@ public final class LaunchCommand {
 			Pattern.compile("[A-Za-z_$][\\w$]*(\\.[A-Za-z_$][\\w$]*)+");
 
 	/**
+	 * JVM options that carry their value in the next argument instead of gluing it on
+	 * with an {@code =}. Without this list the value gets mistaken for the main class:
+	 * {@code --add-exports java.base/jdk.internal.misc=ALL-UNNAMED} is two arguments, and
+	 * the second one looks like a positional argument to anything that does not know the
+	 * first.
+	 */
+	private static final Set<String> OPTIONS_WITH_VALUE = Set.of(
+			"-cp", "-classpath", "--class-path",
+			"-p", "--module-path", "--upgrade-module-path",
+			"--add-exports", "--add-opens", "--add-reads", "--add-modules",
+			"--enable-native-access", "--illegal-native-access",
+			"--limit-modules", "--patch-module",
+			"--source", "--module", "-m");
+
+	/**
 	 * Launchers that pass their arguments over stdin instead of the command line. Nothing
 	 * can be recovered from the command line there.
 	 */
@@ -52,6 +67,7 @@ public final class LaunchCommand {
 		boolean wrapped = mainIndex + 1 < command.size() && isClassName(command.get(mainIndex + 1));
 
 		String temp = temporaryDirectory();
+		String launcher = wrapped ? launcherName(command.get(mainIndex)) : "";
 		List<String> result = new ArrayList<>(command.size());
 
 		for (int i = 0; i < command.size(); i++) {
@@ -61,7 +77,14 @@ public final class LaunchCommand {
 			if (i > 0 && i < mainIndex) {
 				if (isClasspathOption(part) && i + 1 < mainIndex) {
 					result.add(part);
-					result.add(withoutTemporaryEntries(command.get(++i), temp));
+					result.add(withoutLauncherEntries(command.get(++i), temp, launcher));
+					continue;
+				}
+
+				// The launcher's own agent. It talks to the launcher over a local port,
+				// so on a standalone start it either does nothing or keeps the JVM from
+				// coming up at all.
+				if (isAgentOption(part) && belongsToLauncher(part, launcher)) {
 					continue;
 				}
 
@@ -69,6 +92,14 @@ public final class LaunchCommand {
 				// throwaway file. Anything pointing into the temp folder will be gone
 				// later and would keep the JVM from starting at all.
 				if (part.startsWith("-") && pointsIntoTemp(part, temp)) {
+					continue;
+				}
+
+				// The same, for an option that keeps its value in the next argument:
+				// dropping the option alone would leave the value behind as garbage.
+				if (OPTIONS_WITH_VALUE.contains(part) && i + 1 < mainIndex
+						&& pointsIntoTemp(command.get(i + 1), temp)) {
+					i++;
 					continue;
 				}
 			}
@@ -89,7 +120,8 @@ public final class LaunchCommand {
 		for (int i = 1; i < command.size(); i++) {
 			String part = command.get(i);
 
-			if (isClasspathOption(part) || part.equals("-p") || part.equals("--module-path")) {
+			if (OPTIONS_WITH_VALUE.contains(part)) {
+				// Skip the value as well, or it would be read as the main class.
 				i++;
 				continue;
 			}
@@ -119,14 +151,44 @@ public final class LaunchCommand {
 		return !temp.isEmpty() && normalise(option).contains(temp);
 	}
 
-	private static String withoutTemporaryEntries(String classPath, String temp) {
+	/**
+	 * The launcher's own name, read off its wrapper class: for
+	 * {@code com.modrinth.theseus.MinecraftLaunch} that is "theseus". Files carrying that
+	 * name in their file name are the launcher's scaffolding rather than the game's.
+	 *
+	 * <p>Only the file name is compared, never the folders above it - those usually carry
+	 * the launcher's name as well, and every single library sits inside them.
+	 */
+	private static String launcherName(String wrapperClass) {
+		String[] segments = wrapperClass.split("\\.");
+		return segments.length < 2 ? "" : segments[segments.length - 2].toLowerCase(Locale.ROOT);
+	}
+
+	private static boolean belongsToLauncher(String path, String launcher) {
+		if (launcher.isEmpty()) {
+			return false;
+		}
+
+		String normalised = normalise(path);
+		return normalised.substring(normalised.lastIndexOf('/') + 1).contains(launcher);
+	}
+
+	private static boolean isAgentOption(String part) {
+		return part.startsWith("-javaagent:") || part.startsWith("-agentpath:")
+				|| part.startsWith("-agentlib:");
+	}
+
+	private static String withoutLauncherEntries(String classPath, String temp, String launcher) {
 		String separator = System.getProperty("path.separator", ";");
 		List<String> kept = new ArrayList<>();
 
 		for (String entry : classPath.split(Pattern.quote(separator))) {
-			if (!entry.isBlank() && !normalise(entry).startsWith(temp)) {
-				kept.add(entry);
+			if (entry.isBlank() || (!temp.isEmpty() && normalise(entry).startsWith(temp))
+					|| belongsToLauncher(entry, launcher)) {
+				continue;
 			}
+
+			kept.add(entry);
 		}
 
 		return String.join(separator, kept);
