@@ -6,6 +6,8 @@ crash details and tells you exactly what you need to do in order to avoid this e
 Client-side mod. No API key, no backend, no account inside the mod - it uses the AI
 account you already have, in your own browser.
 
+**Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.**
+
 ## Versions
 
 | Minecraft | Loader |
