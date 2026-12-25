@@ -1,0 +1,67 @@
+name: Something does not work
+description: LogAI misbehaves, shows no window, or crashes the game.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything you post here is public.** A log can contain your player name, chat messages,
+        server addresses and folder names, so remove what you do not want to share.
+
+        Attach the LogAI report rather than a raw launcher log: launcher logs can contain your
+        Minecraft access token, and LogAI blanks it out in its own reports.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: minecraft
+    attributes:
+      label: Minecraft version
+      options:
+        - 26.4.1
+        - "26.3"
+        - "26.2"
+        - 26.1.2
+        - 1.21.11
+        - 1.21.8
+        - 1.21.5
+        - 1.12.2
+        - 1.8.9
+    validations:
+      required: true
+  - type: dropdown
+    id: loader
+    attributes:
+      label: Mod loader
+      options:
+        - Fabric
+        - Forge
+        - Legacy Fabric
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LogAI version
+      placeholder: 0.5.0-beta
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: Windows 11
+  - type: textarea
+    id: report
+    attributes:
+      label: LogAI report
+      description: From the folder logai/reports in your Minecraft folder. You can drop the file here.
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private data
+      options:
+        - label: I checked the log and removed what I do not want to be public.
+          required: true

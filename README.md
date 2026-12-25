@@ -8,6 +8,9 @@ account you already have, in your own browser.
 
 **Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.**
 
+Claude, ChatGPT, Copilot, DeepSeek and Gemini belong to their respective owners. LogAI is not
+affiliated with or endorsed by any of them. Their own terms and age limits apply when you use them.
+
 ## Versions
 
 | Minecraft | Loader |
@@ -83,6 +86,15 @@ the orderly shutdown and therefore looks exactly like a hard crash to the watche
 - Client only. A dedicated server has no screen for the dialog.
 - Do not run this together with Crash Assistant, both will open a window on the same crash.
 - The mod never uploads anything itself and never asks for a password or an API key.
+
+## Privacy
+
+LogAI itself sends nothing anywhere. You paste the report into the AI's website yourself, and
+from then on that website's rules apply. Access tokens are blanked out before the report is
+written, but a log can still contain your player name, chat messages, server addresses and
+folder names. Have a look at the file first if that matters to you.
+
+Issues on GitHub are public. Remove anything private before you attach a report there.
 
 ## License
 
